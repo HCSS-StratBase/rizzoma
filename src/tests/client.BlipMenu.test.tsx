@@ -160,15 +160,17 @@ describe('client: BlipMenu toolbar', () => {
     ]);
   });
 
-  it('creates a cursor-position inline comment from the edit toolbar', () => {
-    const inlineCommentBtn = container.querySelector('[data-testid="blip-menu-insert-inline-comment"]');
-    expect(inlineCommentBtn).toBeTruthy();
+  it('has no inline-comment button on the edit toolbar (removed 29 Nov 2026; Ctrl+Enter does it)', () => {
+    expect(container.querySelector('[data-testid="blip-menu-insert-inline-comment"]')).toBeNull();
+    expect(container.querySelector('button[title="Insert inline comment at cursor"]')).toBeNull();
+  });
 
-    act(() => {
-      inlineCommentBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
-
-    expect(baseProps.onCreateInlineChild).toHaveBeenCalled();
+  it('shows Hide as a checkbox with the word only as its tooltip', () => {
+    const hideBtn = container.querySelector('[data-testid="blip-menu-collapse-default"]');
+    expect(hideBtn).toBeTruthy();
+    expect(hideBtn?.getAttribute('title')).toBe('Hide');
+    expect(hideBtn?.getAttribute('aria-label')).toBe('Hide');
+    expect((hideBtn?.textContent ?? '').trim()).toBe('');
   });
 
   it('reflects active marks and toggles undo/redo disabled state', () => {
@@ -602,7 +604,8 @@ describe('client: BlipMenu toolbar', () => {
 
     const foldBtn = container.querySelector('[data-testid="blip-menu-collapse-default"]');
     expect(foldBtn).toBeTruthy();
-    expect(foldBtn?.getAttribute('title')).toBe('Collapse this thread by default');
+    expect(foldBtn?.getAttribute('title')).toBe('Hide');
+    expect(foldBtn?.getAttribute('aria-pressed')).toBe('false');
     act(() => foldBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     expect(baseProps.onToggleCollapseByDefault).toHaveBeenCalled();
 
@@ -625,7 +628,7 @@ describe('client: BlipMenu toolbar', () => {
 
     const expandedTitleBtn = container.querySelector('[data-testid="blip-menu-collapse-default"]');
     expect(expandedTitleBtn).toBeTruthy();
-    expect(expandedTitleBtn?.getAttribute('title')).toBe('Expand this thread by default');
+    expect(expandedTitleBtn?.getAttribute('title')).toBe('Hide');
     expect(expandedTitleBtn?.getAttribute('aria-pressed')).toBe('true');
   });
 });

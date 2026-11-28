@@ -128,9 +128,9 @@
 
 .read-only-menu .is-folded-by-default {
   position: relative;
-  width: auto;
-  padding-right: 8px;
-  padding-left: 24px;
+  /* Checkbox only; the word "Hide" is the tooltip (SDS 29 Nov 2026). */
+  width: 30px;
+  padding: 0;
   color: #000;
 }
 
@@ -142,7 +142,7 @@
   background: url(/s/img/blip-menu-v.png) 0 0 no-repeat;
   z-index: 3;
   top: 7px;
-  left: 5px;
+  left: 7px;
 }
 
 .read-only-menu .is-folded-by-default[aria-pressed="true"]::before,
@@ -154,6 +154,18 @@
 /* ---------------- Edit Menu Styling ---------------- */
 .edit-menu {
   background: #4EA0F1;
+}
+
+/* Never wider than its blip (SDS 29 Nov 2026: the bar stuck out past the right edge of a
+   nested blip and gave the topic pane a horizontal scrollbar). In a narrow blip the buttons
+   wrap onto a second row instead; each row keeps the 30px button height. */
+.blip-menu.edit-menu,
+.blip-menu.read-only-menu {
+  max-width: 100%;
+  box-sizing: border-box;
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 30px;
 }
 
 .edit-menu button,
@@ -258,9 +270,9 @@
 
 .edit-menu .is-folded-by-default {
   position: relative;
-  width: auto;
-  padding-right: 8px;
-  padding-left: 24px;
+  /* Checkbox only; the word "Hide" is the tooltip (SDS 29 Nov 2026). */
+  width: 30px;
+  padding: 0;
   color: #FFF;
 }
 
@@ -272,7 +284,7 @@
   background: url(/s/img/blip-menu-v.png) 0 -28px no-repeat;
   z-index: 3;
   top: 7px;
-  left: 5px;
+  left: 7px;
 }
 
 .edit-menu .is-folded-by-default[aria-pressed="true"]::before,

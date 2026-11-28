@@ -128,6 +128,7 @@ Current state: Toolbar visibility matches legacy (only the expanded/focused blip
 ### Reply vs Inline Comment (HIGH PRIORITY - Two Types of Child Blips!)
 - [x] **Reply (blip UNDER)**: Created via "Write a reply..." at bottom, comments on ENTIRE parent
 - [x] **Inline Comment (blip IN)**: Created via Ctrl+Enter at cursor, comments on THAT SPECIFIC SPOT
+- [x] **Desktop toolbar, 29 Nov 2026**: the extra `💬+` inline-comment button was removed (the original toolbar never had it; Ctrl+Enter does the same), `Hide` is a checkbox whose word is now only its tooltip, and the bar wraps onto a second row in a narrow nested blip instead of sticking out of it.
 - [x] **Mobile cursor action**: In edit mode, the phone bottom sheet exposes `Insert inline comment`, which creates the same cursor-position child blip as Ctrl+Enter.
 - [x] **anchorPosition field**: Add to blip data model to distinguish inline comments (has anchor) from replies (no anchor)
 - [x] **Render inline comments at anchor**: Inline comments appear within parent content via inline `[+]` marker

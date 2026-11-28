@@ -551,7 +551,7 @@ With `FEAT_ALL=1` + real auth enabled:
 1. **Rich Editing** - Full formatting toolbar on all blips.
 2. **@mentions** - Type @ to mention users.
 3. **Tasks** - Create task lists with checkboxes.
-4. **BLB inline comments** - Place the cursor in edit mode and use Ctrl+Enter or `Insert inline comment` to create a `[+]` child blip at that position.
+4. **BLB inline comments** - Place the cursor in edit mode and use Ctrl+Enter (on a phone: `Insert inline comment` in the ≡ bottom sheet) to create a `[+]` child blip at that position. The desktop edit toolbar no longer has an inline-comment button (removed 29 Nov 2026).
 5. **Selection annotations** - Select text and add range annotations without confusing them with BLB inline comments.
 6. **Follow Green** - Navigate through unread changes in WaveView and the Rizzoma layout; some multi-session/large-wave edge cases still rely on manual testing.
 7. **Live Collaboration** - See other users' cursors.
