@@ -71,7 +71,7 @@ export async function insertDoc<T extends Record<string, any>>(doc: T, timeoutMs
 
 export async function find<T = any>(
   selector: Record<string, any>,
-  options?: { limit?: number; skip?: number; sort?: Array<Record<string, 'asc' | 'desc'>>; bookmark?: string; use_index?: string | [string, string] },
+  options?: { limit?: number; skip?: number; sort?: Array<Record<string, 'asc' | 'desc'>>; bookmark?: string; use_index?: string | [string, string]; fields?: string[] },
   timeoutMs?: number,
 ) {
   const { base, header } = buildAuth(config.couchDbUrl);
@@ -82,6 +82,7 @@ export async function find<T = any>(
   if (options?.sort) body.sort = options.sort;
   if (options?.bookmark) body.bookmark = options.bookmark;
   if (options?.use_index) body.use_index = options.use_index;
+  if (options?.fields?.length) body.fields = options.fields;
   return httpJson<{ docs: T[]; bookmark?: string }>('POST', url, body, header, timeoutMs);
 }
 

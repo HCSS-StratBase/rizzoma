@@ -14,7 +14,7 @@ vi.mock('../server/lib/couch.js', () => ({
   getDoc: vi.fn(async () => null),
 }));
 
-import { runSearch } from '../server/search/searchService';
+import { clearSearchAccessCache, runSearch } from '../server/search/searchService';
 
 type Sent = { url: string; body: any };
 let sent: Sent[] = [];
@@ -29,6 +29,7 @@ function hit(topic: string, id: string, text: string) {
 }
 
 beforeEach(() => {
+  clearSearchAccessCache();
   sent = [];
   global.fetch = vi.fn(async (url: any, init?: any) => {
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
@@ -116,6 +117,30 @@ describe('search access', () => {
       const r = await runSearch({ q: 'budget', identity: { id: 'x' }, limit: 20, offset: 0 });
       expect(r.results.some((x) => x.blipId === 'open-topic:meaning')).toBe(expectShown);
       expect(r.results.some((x) => x.blipId === 'open-topic:b1')).toBe(true);
+    }
+  });
+
+  it('a cross-language match is kept when the re-ranker is only mildly negative and the vector agrees strongly', async () => {
+    const cases: Array<[number, number, boolean]> = [
+      [-1.8, 0.7625, true], // cosine 0.525, the measured Ukrainian case
+      [-1.8, 0.70, false], // cosine 0.40: vector too weak
+      [-5, 0.95, false], // re-ranker clearly against it
+    ];
+    for (const [rr, vecScore, shown] of cases) {
+      global.fetch = vi.fn(async (url: any, init?: any) => {
+        const u = String(url);
+        const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+        if (u.includes('/_search')) {
+          const isVector = Boolean(body?.query?.bool?.must?.[0]?.nested);
+          const hits = isVector ? [{ ...hit('open-topic', 'open-topic:uk', 'законопроєкт про мобілізацію'), _score: vecScore }] : [];
+          return new Response(JSON.stringify({ hits: { total: { value: hits.length }, hits }, aggregations: { topics: { value: hits.length } } }), { status: 200 });
+        }
+        if (u.includes('/embed')) return new Response(JSON.stringify({ vectors: [[0.1]] }), { status: 200 });
+        if (u.includes('/rerank')) return new Response(JSON.stringify({ scores: body.docs.map(() => rr) }), { status: 200 });
+        return new Response('{}', { status: 404 });
+      }) as any;
+      const r = await runSearch({ q: 'draft law on mobilisation', identity: { id: 'x' }, limit: 20, offset: 0 });
+      expect(r.results.some((x) => x.blipId === 'open-topic:uk'), `rerank ${rr} score ${vecScore}`).toBe(shown);
     }
   });
 });
