@@ -80,8 +80,6 @@ vi.mock('../client/components/TopicsList', () => ({ TopicsList: () => null }));
 vi.mock('../client/components/WavesList', () => ({ WavesList: () => null }));
 vi.mock('../client/components/WaveView', () => ({ WaveView: () => null }));
 vi.mock('../client/components/RizzomaTopicDetail', () => ({ RizzomaTopicDetail: () => null }));
-vi.mock('../client/components/EditorSearch', () => ({ EditorSearch: () => null }));
-vi.mock('../client/components/EditorAdmin', () => ({ EditorAdmin: () => null }));
 vi.mock('../client/components/GreenNavigation', () => ({ GreenNavigation: () => null }));
 vi.mock('../client/components/StatusBar', () => ({ StatusBar: () => null }));
 vi.mock('../client/components/Toast', () => ({ Toast: () => null, toast: vi.fn() }));

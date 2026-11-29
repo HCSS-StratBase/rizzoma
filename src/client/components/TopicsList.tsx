@@ -4,6 +4,7 @@ import { topicSeedHtml } from '@shared/blbContent';
 import { subscribeTopicsRefresh } from '../lib/socket';
 import { toast } from './Toast';
 import { formatTimestamp } from '../lib/format';
+import { SearchResults } from './SearchResults';
 
 type Topic = { id: string; title: string; createdAt: number };
 
@@ -26,7 +27,6 @@ export function TopicsList({ isAuthed = false, initialMy=false, initialLimit=20,
     params.set('limit', String(limit));
     params.set('offset', String(offset));
     if (myOnly) params.set('my', '1');
-    if (query) params.set('q', query);
     if (useBookmark) params.set('bookmark', useBookmark);
     const r = await api('/api/topics?' + params.toString());
     if (r.ok) {
@@ -49,7 +49,7 @@ export function TopicsList({ isAuthed = false, initialMy=false, initialLimit=20,
     });
     return () => unsub();
   }, [myOnly, limit, offset, query]);
-  useEffect(() => { refresh(); }, [myOnly, limit, offset, query]);
+  useEffect(() => { refresh(); }, [myOnly, limit, offset]);
   // reset bookmarks when filters change (except plain offset)
   useEffect(() => { setNextBookmark(undefined); setPrevBookmarks([]); }, [myOnly, limit, query]);
 
@@ -90,8 +90,7 @@ export function TopicsList({ isAuthed = false, initialMy=false, initialLimit=20,
         <span style={{ opacity: 0.7 }}>Showing {topics.length} item(s) from {offset} to {offset + topics.length}</span>
       </div>
       <div style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <input placeholder="search title/content" value={query} onChange={(e)=>{ setOffset(0); setQuery(e.target.value); }} />
-        <button onClick={()=> refresh()} disabled={busy}>Apply</button>
+        <input placeholder="search (blips, query language: see the ? in the main layout)" value={query} onChange={(e)=>{ setOffset(0); setQuery(e.target.value); }} />
       </div>
       {isAuthed ? (
         <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
@@ -108,7 +107,8 @@ export function TopicsList({ isAuthed = false, initialMy=false, initialLimit=20,
           <button onClick={()=>{ setError(null); setRid(undefined); refresh(); }} disabled={busy}>Retry</button>
         </div>
       ) : null}
-      <ul>
+      {query.trim() ? <SearchResults query={query.trim()} isAuthed={isAuthed} /> : null}
+      <ul style={{ display: query.trim() ? 'none' : undefined }}>
         {topics.map((t) => (
           <li key={t.id} style={{ padding: 6, borderBottom: '1px solid #eee' }}>
             <span style={{ color: '#555' }}>{formatTimestamp(t.createdAt)}</span>

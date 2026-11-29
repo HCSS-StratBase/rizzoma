@@ -31,6 +31,7 @@ import notificationsRouter from './routes/notifications.js';
 import gadgetsRouter from './routes/gadgets.js';
 import mentionsRouter from './routes/mentions.js';
 import tasksRouter from './routes/tasks.js';
+import searchRouter from './routes/search.js';
 import { sessionCredentialGuard } from './middleware/sessionCredentials.js';
 import { GADGET_APPS_MOUNT, gadgetAppsRouter } from './middleware/gadgetApps.js';
 import { staticAssets } from './middleware/staticAssets.js';
@@ -123,6 +124,7 @@ app.use('/api/notifications', notificationsRouter);
 app.use('/api/gadgets', gadgetsRouter);
 app.use('/api/mentions', mentionsRouter);
 app.use('/api/tasks', tasksRouter);
+app.use('/api/search', searchRouter);
 
 // Static assets and SPA fallback
 const staticDir = path.resolve(process.cwd(), 'dist', 'client');

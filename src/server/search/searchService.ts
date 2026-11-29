@@ -1,0 +1,369 @@
+/**
+ * Search over blips (29 Nov 2026): keyword engine with a query language, meaning-based search and the two fused.
+ *
+ * The index (OpenSearch, alias rizzoma_blips) is filled by the indexer in services/search, which masks secrets
+ * before anything reaches the index. Access is decided here, on every request, by the app's own rules:
+ *   1. the query is limited to the topics the person may read (buildAccessibleTopicSelector);
+ *   2. every result is checked again with resolveWaveAccess before it is returned.
+ * Plain words run hybrid (keyword + meaning, reciprocal rank fusion, the top candidates re-ranked by a
+ * cross-encoder); queries with operators run the keyword engine only. Counts are never silently capped.
+ */
+import { find, getDoc } from '../lib/couch.js';
+import { buildAccessibleTopicSelector, resolveWaveAccess, type AccessIdentity } from '../lib/access.js';
+import { maskSecrets } from '../../shared/secretMasking.js';
+import {
+  filterClauses,
+  parseQuery,
+  plainKeywordQuery,
+  toOpenSearch,
+  type ParsedQuery,
+} from './queryParser.js';
+
+const OS_URL = (process.env['SEARCH_OS_URL'] || 'http://127.0.0.1:9201').replace(/\/$/, '');
+const ML_URL = (process.env['SEARCH_ML_URL'] || 'http://127.0.0.1:8791').replace(/\/$/, '');
+const ALIAS = process.env['SEARCH_ALIAS'] || 'rizzoma_blips';
+const HYBRID_POOL = 100; // candidates taken from each engine before fusion
+const RERANK_TOP = 12; // fused candidates re-scored by the cross-encoder (12 pairs ≈ 0.45 s on the VPS CPU)
+const RRF_K = 60;
+const UNREAD_SCAN = 1000; // hits read when is:unread has to be applied after the search engine
+const ML_TIMEOUT_MS = Number(process.env['SEARCH_ML_TIMEOUT_MS'] || 2500);
+/**
+ * A blip found ONLY by meaning (it does not contain the words) is shown only when the cross-encoder agrees it is
+ * relevant. Measured on production 29 Nov 2026: vector scores of nonsense queries (0.70-0.78) overlap those of
+ * sensible ones (0.69-0.87), so the vector score cannot be the floor; the re-ranker separates them (relevant
+ * best-match logits 6.1-8.8, nonsense -6.4 to 0.8). Logit 0 = probability 0.5.
+ */
+const MEANING_MIN_RERANK = Number(process.env['SEARCH_MEANING_MIN_RERANK'] ?? 0);
+
+export type SearchResult = {
+  waveId: string;
+  blipId: string;
+  kind: 'blip' | 'topic_root';
+  topicTitle: string;
+  snippetHtml: string;
+  path: string;
+  authorName: string;
+  authorId: string;
+  authorAvatar?: string;
+  updatedAt: number;
+  matchedBy: 'words' | 'meaning' | 'words+meaning';
+};
+
+export type SearchResponse = {
+  query: string;
+  mode: 'keyword' | 'hybrid' | 'keyword (meaning search unavailable)';
+  results: SearchResult[];
+  /** blips that match the words (exact count from the engine) */
+  wordMatches: number;
+  /** topics those blips are in */
+  wordMatchTopics: number;
+  /** results in this list found only by meaning */
+  meaningOnly: number;
+  /** total results available for paging in this mode */
+  total: number;
+  /** true when `total` is a lower bound (is:unread over more than UNREAD_SCAN hits) */
+  totalIsLowerBound: boolean;
+  offset: number;
+  hasMore: boolean;
+  /** hybrid only: how many of the word matches took part in the fused list (the rest: keyword mode) */
+  wordMatchesInList: number;
+  warnings: string[];
+  timings: Record<string, number>;
+};
+
+type Hit = { _id: string; _score: number; _source: any; highlight?: Record<string, string[]> };
+
+async function os(path: string, body: unknown): Promise<any> {
+  const r = await fetch(`${OS_URL}${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error(`search_engine_${r.status}`);
+  return r.json();
+}
+
+async function ml(path: string, body: unknown): Promise<any> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ML_TIMEOUT_MS);
+  try {
+    const r = await fetch(`${ML_URL}${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: ctrl.signal,
+    });
+    if (!r.ok) throw new Error(`ml_${r.status}`);
+    return await r.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const SOURCE_FIELDS = ['doc_kind', 'topic_id', 'blip_id', 'topic_title', 'text', 'path', 'author', 'author_id', 'updated_at'];
+const HIGHLIGHT = {
+  pre_tags: ['<mark>'],
+  post_tags: ['</mark>'],
+  encoder: 'html',
+  fields: {
+    text: { fragment_size: 180, number_of_fragments: 1 },
+    'text.en': { fragment_size: 180, number_of_fragments: 1 },
+    'text.ru': { fragment_size: 180, number_of_fragments: 1 },
+    'text.uk': { fragment_size: 180, number_of_fragments: 1 },
+  },
+  require_field_match: false,
+};
+
+function escapeHtml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/** Only <mark> survives; everything else in the snippet is text. Secrets are masked again (defence in depth). */
+export function safeSnippet(hit: Hit): string {
+  const hl = hit.highlight || {};
+  const frag = hl['text']?.[0] || hl['text.en']?.[0] || hl['text.ru']?.[0] || hl['text.uk']?.[0];
+  if (frag) {
+    const masked = maskSecrets(frag);
+    // the engine already HTML-escaped the text (encoder: html); keep only its <mark> tags
+    return masked.replace(/<(?!\/?mark>)[^>]*>/g, '');
+  }
+  const text = String(hit._source?.text || '').replace(/\s+/g, ' ').trim();
+  const shown = text.length > 220 ? `${text.slice(0, 220)}…` : text;
+  return escapeHtml(maskSecrets(shown));
+}
+
+async function accessibleTopicIds(identity: AccessIdentity): Promise<string[]> {
+  const selector = await buildAccessibleTopicSelector(identity, false);
+  const ids: string[] = [];
+  let bookmark: string | undefined;
+  for (let page = 0; page < 50; page += 1) {
+    const r: any = await find<{ _id: string }>(selector, { limit: 5000, bookmark } as any);
+    for (const d of r.docs || []) if (d?._id) ids.push(String(d._id));
+    if (!r.docs || r.docs.length < 5000 || !r.bookmark) break;
+    bookmark = r.bookmark;
+  }
+  return ids;
+}
+
+/** Blip ids (search document ids) the person has not read, among the given candidates. */
+async function unreadIds(userId: string | undefined, hits: Hit[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!userId) return out;
+  const byWave = new Map<string, Hit[]>();
+  for (const h of hits) {
+    const w = String(h._source?.topic_id || '');
+    if (!byWave.has(w)) byWave.set(w, []);
+    byWave.get(w)!.push(h);
+  }
+  await Promise.all([...byWave.entries()].map(async ([waveId, list]) => {
+    const reads = await find<any>({ type: 'read', userId, waveId }, { limit: 10000 }).catch(() => ({ docs: [] as any[] }));
+    const readAt = new Map<string, number>();
+    for (const d of reads.docs || []) {
+      const at = Number(d.readAt ?? Number.MAX_SAFE_INTEGER);
+      for (const key of [String(d.blipId || ''), String(d._id || '')]) {
+        if (!key) continue;
+        readAt.set(key, at);
+        const colon = key.lastIndexOf(':');
+        if (colon >= 0) readAt.set(key.slice(colon + 1), at);
+      }
+    }
+    for (const h of list) {
+      const id = String(h._id);
+      const seg = id.includes(':') ? id.slice(id.lastIndexOf(':') + 1) : id;
+      const at = readAt.get(id) ?? readAt.get(seg) ?? 0;
+      if (Number(h._source?.updated_at || 0) > at) out.add(id);
+    }
+  }));
+  return out;
+}
+
+const avatarCache = new Map<string, { avatar?: string; at: number }>();
+async function avatarOf(authorId: string): Promise<string | undefined> {
+  if (!authorId) return undefined;
+  const c = avatarCache.get(authorId);
+  if (c && Date.now() - c.at < 10 * 60 * 1000) return c.avatar;
+  const u = await getDoc<any>(authorId).catch(() => null);
+  const avatar = u && u.type === 'user' ? (u.avatar as string | undefined) : undefined;
+  avatarCache.set(authorId, { avatar, at: Date.now() });
+  return avatar;
+}
+
+function toResult(hit: Hit, matchedBy: SearchResult['matchedBy']): SearchResult {
+  const s = hit._source || {};
+  return {
+    waveId: String(s.topic_id || ''),
+    blipId: String(s.blip_id || hit._id),
+    kind: s.doc_kind === 'topic_root' ? 'topic_root' : 'blip',
+    topicTitle: maskSecrets(String(s.topic_title || '')),
+    snippetHtml: safeSnippet(hit),
+    path: maskSecrets(String(s.path || '')),
+    authorName: String(s.author || ''),
+    authorId: String(s.author_id || ''),
+    updatedAt: Number(s.updated_at || 0),
+    matchedBy,
+  };
+}
+
+export async function runSearch(args: {
+  q: string;
+  identity: AccessIdentity;
+  limit: number;
+  offset: number;
+  parsed?: ParsedQuery;
+  /** run the keyword engine even for plain words (the "all word matches" view) */
+  keywordOnly?: boolean;
+}): Promise<SearchResponse> {
+  const t0 = Date.now();
+  const timings: Record<string, number> = {};
+  const parsed = args.parsed ?? parseQuery(args.q);
+  const base: SearchResponse = {
+    query: args.q, mode: 'keyword', results: [], wordMatches: 0, wordMatchTopics: 0, meaningOnly: 0, total: 0,
+    totalIsLowerBound: false, offset: args.offset, hasMore: false, wordMatchesInList: 0, warnings: parsed.warnings, timings,
+  };
+  const f = parsed.filters;
+  const anyFilter = f.author.length || f.inTopic.length || f.tags.length || f.before !== undefined
+    || f.after !== undefined || f.has.length || f.unread || f.mentionsMe;
+  if (!parsed.root && !anyFilter) return base;
+
+  const topicIds = await accessibleTopicIds(args.identity);
+  timings['access_ms'] = Date.now() - t0;
+  if (topicIds.length === 0) return base;
+  const filter = [{ terms: { topic_id: topicIds } }, ...filterClauses(f, args.identity.id)];
+
+  const hybrid = !args.keywordOnly && !parsed.hasOperators && Boolean(parsed.plainText);
+  const keywordQuery = parsed.root ? (hybrid ? plainKeywordQuery(parsed.plainText) : toOpenSearch(parsed.root)) : { match_all: {} };
+  const needsScan = f.unread; // applied after the engine
+  const kwSize = hybrid || needsScan ? Math.max(HYBRID_POOL, needsScan ? UNREAD_SCAN : 0) : args.limit + 1;
+  const kwFrom = hybrid || needsScan ? 0 : args.offset;
+
+  const tk = Date.now();
+  const kw = await os(`/${ALIAS}/_search`, {
+    from: kwFrom,
+    size: kwSize,
+    track_total_hits: true,
+    _source: SOURCE_FIELDS,
+    query: { bool: { must: [keywordQuery], filter } },
+    highlight: HIGHLIGHT,
+    aggs: { topics: { cardinality: { field: 'topic_id', precision_threshold: 40000 } } },
+  });
+  timings['keyword_ms'] = Date.now() - tk;
+  base.wordMatches = Number(kw?.hits?.total?.value || 0);
+  base.wordMatchTopics = Number(kw?.aggregations?.topics?.value || 0);
+  const kwHits: Hit[] = kw?.hits?.hits || [];
+  base.wordMatchesInList = hybrid ? kwHits.length : base.wordMatches;
+
+  let ordered: Array<{ hit: Hit; by: SearchResult['matchedBy'] }>;
+  if (!hybrid) {
+    base.mode = 'keyword';
+    ordered = kwHits.map((hit) => ({ hit, by: 'words' as const }));
+  } else {
+    base.mode = 'hybrid';
+    let semHits: Hit[] = [];
+    try {
+      const te = Date.now();
+      const emb = await ml('/embed', { texts: [parsed.plainText] });
+      timings['embed_ms'] = Date.now() - te;
+      const tn = Date.now();
+      const sem = await os(`/${ALIAS}/_search`, {
+        size: HYBRID_POOL,
+        _source: SOURCE_FIELDS,
+        query: {
+          bool: {
+            must: [{
+              nested: {
+                path: 'passages',
+                score_mode: 'max',
+                query: { knn: { 'passages.vec': { vector: emb.vectors[0], k: 300 } } },
+              },
+            }],
+            // blips without any text (only a picture, or empty) carry just their title and path in the vector
+            filter: [...filter, { range: { text_chars: { gt: 0 } } }],
+          },
+        },
+        highlight: { ...HIGHLIGHT, highlight_query: plainKeywordQuery(parsed.plainText) },
+      });
+      timings['vector_ms'] = Date.now() - tn;
+      semHits = sem?.hits?.hits || [];
+    } catch {
+      base.mode = 'keyword (meaning search unavailable)';
+      base.warnings = [...base.warnings, 'Meaning-based search is not available right now; showing word matches only.'];
+    }
+    // reciprocal rank fusion
+    const score = new Map<string, number>();
+    const hitById = new Map<string, Hit>();
+    const inKw = new Set(kwHits.map((h) => h._id));
+    const inSem = new Set(semHits.map((h) => h._id));
+    kwHits.forEach((h, i) => { score.set(h._id, (score.get(h._id) || 0) + 1 / (RRF_K + i + 1)); hitById.set(h._id, h); });
+    semHits.forEach((h, i) => {
+      score.set(h._id, (score.get(h._id) || 0) + 1 / (RRF_K + i + 1));
+      if (!hitById.has(h._id)) hitById.set(h._id, h);
+    });
+    let fused = [...score.keys()].sort((a, b) => (score.get(b)! - score.get(a)!));
+    let verifiedMeaning = new Set<string>();
+    if (base.mode === 'hybrid' && fused.length > 0) {
+      const top = fused.slice(0, RERANK_TOP);
+      try {
+        const tr = Date.now();
+        const docs = top.map((id) => {
+          const s = hitById.get(id)!._source || {};
+          return `${s.topic_title || ''}\n${s.path || ''}\n${s.text || ''}`;
+        });
+        const rr = await ml('/rerank', { query: parsed.plainText, docs });
+        timings['rerank_ms'] = Date.now() - tr;
+        const scored = top.map((id, i) => ({ id, s: Number(rr.scores?.[i] ?? -Infinity) }));
+        verifiedMeaning = new Set(scored.filter((x) => x.s >= MEANING_MIN_RERANK).map((x) => x.id));
+        const order = scored.sort((a, b) => b.s - a.s).map((x) => x.id);
+        fused = [...order, ...fused.slice(RERANK_TOP)];
+      } catch {
+        base.warnings = [...base.warnings, 'Re-ranking is not available right now; showing word matches only.'];
+      }
+    }
+    // keep every word match; keep a meaning-only match only when the re-ranker confirmed it
+    fused = fused.filter((id) => inKw.has(id) || verifiedMeaning.has(id));
+    ordered = fused.map((id) => ({
+      hit: hitById.get(id)!,
+      by: inKw.has(id) && inSem.has(id) ? 'words+meaning' : inKw.has(id) ? 'words' : 'meaning',
+    }));
+  }
+
+  if (needsScan) {
+    const unread = await unreadIds(args.identity.id, ordered.map((o) => o.hit));
+    ordered = ordered.filter((o) => unread.has(o.hit._id));
+    if (!hybrid) {
+      base.total = ordered.length;
+      base.totalIsLowerBound = base.wordMatches > kwHits.length;
+    }
+  }
+
+  // second access check on exactly what is about to be returned
+  const pageStart = hybrid || needsScan ? args.offset : 0;
+  const window = ordered.slice(pageStart, pageStart + args.limit + 1);
+  const accessByWave = new Map<string, boolean>();
+  await Promise.all([...new Set(window.map((o) => String(o.hit._source?.topic_id || '')))].map(async (w) => {
+    try {
+      const a = await resolveWaveAccess(w, args.identity);
+      accessByWave.set(w, Boolean(a.canRead));
+    } catch {
+      accessByWave.set(w, false);
+    }
+  }));
+  const visible = window.filter((o) => accessByWave.get(String(o.hit._source?.topic_id || '')) === true);
+  const page = visible.slice(0, args.limit);
+  base.results = await Promise.all(page.map(async (o) => {
+    const r = toResult(o.hit, o.by);
+    r.authorAvatar = await avatarOf(r.authorId);
+    return r;
+  }));
+  base.meaningOnly = base.results.filter((r) => r.matchedBy === 'meaning').length;
+  if (hybrid) {
+    base.total = ordered.length;
+    base.hasMore = args.offset + args.limit < ordered.length;
+  } else if (needsScan) {
+    base.hasMore = args.offset + args.limit < ordered.length;
+  } else {
+    base.total = base.wordMatches;
+    base.hasMore = args.offset + args.limit < base.wordMatches;
+  }
+  timings['total_ms'] = Date.now() - t0;
+  return base;
+}

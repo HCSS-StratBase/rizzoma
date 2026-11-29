@@ -279,8 +279,8 @@ Core editor tracks remain behind feature flags, and unread tracking/presence are
 
 | Functionality | Status | Original Rizzoma | New Rizzoma |
 |---|---|---|---|
-| Full-text search (Mango regex, title + content) | Done | [orig](screenshots/260224-2343-rizzoma-live-reference/feature/rizzoma-core-features/rizzoma-search-overlay.png) | — |
-| Snippet generation (150-char context + highlight) | Done (new) | None | `GET /api/editor/:waveId/snapshot` |
+| Search over blips: query language (phrases, AND/OR/NOT, NEAR/n, ONEAR/n, prefix*, fuzzy~, author:/in:/tag:/before:/after:/has:/is:unread/mentions:me), English/Russian/Ukrainian word forms, meaning-based (BAAI/bge-m3) fused with keyword search and re-ranked; per-user access on every result; secrets masked before indexing (29 Nov 2026; replaces the Mango-regex topic search and the dev-only `/api/editor/search`) | Done (new) | [orig](screenshots/260224-2343-rizzoma-live-reference/feature/rizzoma-core-features/rizzoma-search-overlay.png) | `GET /api/search`, `GET /api/search/health`; services in `services/search/`, see `wiki/subsystems/search.md` |
+| Snippet with highlighted matches, path inside the topic, opens on the blip | Done (new) | None | `src/client/components/SearchResults.tsx` |
 | Yjs document rebuild | Done | — | — |
 | Wave materialization | Done | — | — |
 | Rebuild status polling | Done (new) | None | `GET /api/editor/rebuild/:id/status` |

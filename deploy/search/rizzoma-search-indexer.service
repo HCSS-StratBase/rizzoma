@@ -1,0 +1,21 @@
+[Unit]
+Description=Rizzoma search: CouchDB to OpenSearch indexer (state in /var/lib/rizzoma-search)
+After=network.target docker.service rizzoma-search-ml.service
+
+[Service]
+Type=simple
+User=rizzoma
+Group=rizzoma
+WorkingDirectory=/srv/rizzoma-search/app
+EnvironmentFile=/etc/rizzoma/production.env
+Environment=SEARCH_OS_URL=http://127.0.0.1:9201
+Environment=SEARCH_ML_URL=http://127.0.0.1:8791
+Environment=SEARCH_STATE_DIR=/var/lib/rizzoma-search
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/srv/rizzoma-search/venv/bin/python /srv/rizzoma-search/app/indexer.py
+Restart=always
+RestartSec=15
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

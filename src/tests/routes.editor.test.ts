@@ -210,18 +210,12 @@ describe('routes: /api/editor (realtime + search)', () => {
     });
   });
 
-  it('search endpoint returns results', async () => {
+  it('the removed editor search endpoint is gone (search is /api/search)', async () => {
     const server = app.listen(0);
     const addr = server.address();
     const port = typeof addr === 'string' ? 0 : (addr as import('net').AddressInfo).port;
     const resp = await fetch(`http://127.0.0.1:${port}/api/editor/search?q=test&limit=5`);
-    const body = await resp.json();
     server.close();
-    expect(resp.status).toBe(200);
-    expect(Array.isArray(body.results)).toBe(true);
-    expect(body.results.length).toBeGreaterThanOrEqual(1);
-    const first = body.results[0];
-    expect(first.waveId).toBe('w1');
-    expect(first.blipId).toBe('b1');
+    expect(resp.status).toBe(404);
   });
 });

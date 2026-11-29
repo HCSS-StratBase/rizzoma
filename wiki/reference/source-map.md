@@ -5,8 +5,8 @@ version: 1.0.0
 status: active
 owner: Stephan De Spiegeleire (SDS)
 last_verified: 2026-11-07
-source_branch: feat/blip-send-to
-source_commit: 5e361825
+source_branch: feat/hybrid-search
+source_commit: a7c687fa
 generated: true
 ---
 
@@ -52,8 +52,6 @@ graph LR
 | `src/client/components/CreateTopicModal.css` | 276 | — |
 | `src/client/components/CreateTopicModal.tsx` | 139 | (no header comment; exports CreateTopicModal) |
 | `src/client/components/Editor.tsx` | 208 | (no header comment; exports Editor) |
-| `src/client/components/EditorAdmin.tsx` | 83 | (no header comment; exports EditorAdmin) |
-| `src/client/components/EditorSearch.tsx` | 174 | (no header comment; exports EditorSearch) |
 | `src/client/components/ErrorBoundary.tsx` | 77 | (no header comment; exports ErrorBoundaryProps) |
 | `src/client/components/ExportModal.css` | 199 | — |
 | `src/client/components/ExportModal.tsx` | 177 | (no header comment; exports ExportModal) |
@@ -88,10 +86,12 @@ graph LR
 | `src/client/components/RizzomaLanding.tsx` | 115 | (no header comment; exports RizzomaLanding) |
 | `src/client/components/RizzomaLayout.css` | 487 | dynamic viewport height — accounts for mobile address bar |
 | `src/client/components/RizzomaLayout.tsx` | 619 | (no header comment; exports RizzomaLayout) |
-| `src/client/components/RizzomaTopicDetail.css` | 1830 | RizzomaTopicDetail - Matching real Rizzoma |
-| `src/client/components/RizzomaTopicDetail.tsx` | 2444 | (no header comment; exports shouldThrottleSocketTopicLoad) |
+| `src/client/components/RizzomaTopicDetail.css` | 1832 | RizzomaTopicDetail - Matching real Rizzoma |
+| `src/client/components/RizzomaTopicDetail.tsx` | 2447 | (no header comment; exports shouldThrottleSocketTopicLoad) |
 | `src/client/components/RizzomaTopicsList.css` | 237 | Authentic Legacy Rizzoma Topics List Styles |
-| `src/client/components/RizzomaTopicsList.tsx` | 378 | (no header comment; exports snippetWithFormulas) |
+| `src/client/components/RizzomaTopicsList.tsx` | 400 | (no header comment; exports snippetWithFormulas) |
+| `src/client/components/SearchResults.css` | 168 | Search results in the topics panel: same row look as the original Rizzoma topic list (012-topics-search-results.png). |
+| `src/client/components/SearchResults.tsx` | 188 | Blip-level search results for the topics panel (29 Nov 2026). Rows keep the original Rizzoma topic-row look |
 | `src/client/components/ShareModal.css` | 175 | ShareModal.css - Authentic Legacy Rizzoma Share Popover Style |
 | `src/client/components/ShareModal.tsx` | 238 | (no header comment; exports ShareModal) |
 | `src/client/components/ShellAuthControls.css` | 197 | — |
@@ -116,8 +116,8 @@ graph LR
 | `src/client/components/blip/ActiveBlipContext.tsx` | 77 | Single-active-blip invariant (BLB §18b2 three-state model): a topic shows at |
 | `src/client/components/blip/BlipHistoryModal.css` | 475 | BlipHistoryModal - Timeline Playback UI |
 | `src/client/components/blip/BlipHistoryModal.tsx` | 323 | (no header comment; exports BlipHistoryModal) |
-| `src/client/components/blip/BlipMenu.css` | 699 | Authentic Legacy Rizzoma Blip Menu Styles |
-| `src/client/components/blip/BlipMenu.tsx` | 954 | (no header comment; exports BlipMenu) |
+| `src/client/components/blip/BlipMenu.css` | 711 | Authentic Legacy Rizzoma Blip Menu Styles |
+| `src/client/components/blip/BlipMenu.tsx` | 942 | (no header comment; exports BlipMenu) |
 | `src/client/components/blip/BlipSendModal.css` | 26 | — |
 | `src/client/components/blip/BlipSendModal.tsx` | 165 | (no header comment; exports describeRecipient) |
 | `src/client/components/blip/InlineHtmlRenderer.tsx` | 645 | (no header comment; exports InlineHtmlRenderOptions) |
@@ -125,7 +125,7 @@ graph LR
 | `src/client/components/blip/LazyBlipSlot.tsx` | 121 | Lazy-mount slot for top-level child blips under the topic root. |
 | `src/client/components/blip/PollReadCard.tsx` | 103 | The poll card of the READ view, with voting for anybody who may read the blip (23 Nov 2026). |
 | `src/client/components/blip/RizzomaBlip.css` | 1973 | Rizzoma Blip Styles |
-| `src/client/components/blip/RizzomaBlip.tsx` | 3283 | (no header comment; exports BlipContributor) |
+| `src/client/components/blip/RizzomaBlip.tsx` | 3281 | (no header comment; exports BlipContributor) |
 | `src/client/components/blip/clipboardStore.ts` | 117 | (no header comment; exports BlipClipboardPayload) |
 | `src/client/components/blip/collapsePreferences.ts` | 140 | (no header comment; exports getCollapsePreference) |
 | `src/client/components/blip/copyBlipLink.ts` | 76 | (no header comment; exports LocationLike) |
@@ -204,7 +204,7 @@ graph LR
 | `src/client/native/wave-view.ts` | 272 | Native fractal-render — WaveView. |
 | `src/client/native/yjs-binding.ts` | 202 | Native fractal-render — Y.js CRDT binding for the ContentArray model. |
 
-## Client other (72)
+## Client other (74)
 
 | File | Lines | Header / first fact |
 |---|---:|---|
@@ -242,6 +242,7 @@ graph LR
 | `src/client/index.html` | 37 | — |
 | `src/client/lib/api.ts` | 193 | A signed-in person whose session has gone (cookie expired or cleared) must be told, not left typing into a page that saves nothing. |
 | `src/client/lib/authSessionSignal.ts` | 24 | Announce only an epoch change — never identity, credentials, or tokens. |
+| `src/client/lib/blipContributors.ts` | 38 | Who is shown on a blip's avatar stack. |
 | `src/client/lib/blipCreateResponse.ts` | 33 | (no header comment; exports CreatedBlip) |
 | `src/client/lib/blipPagination.ts` | 35 | Collect every CouchDB bookmark page without silently losing descendants. |
 | `src/client/lib/capacitor-native.ts` | 254 | Capacitor native-shell glue for the Rizzoma Android / iOS apps. |
@@ -260,16 +261,17 @@ graph LR
 | `src/client/lib/offlineQueue.ts` | 846 | Auth-bound offline mutation queue. |
 | `src/client/lib/performance.d.ts` | 9 | — |
 | `src/client/lib/performance.ts` | 60 | Performance monitoring utilities |
+| `src/client/lib/readRule.ts` | 14 | The follow-the-green read rule, as SDS stated it on 4 Jul 2022 (Rizzoma@HCSS): |
 | `src/client/lib/renderLatex.ts` | 469 | LaTeX command (without the backslash) to the Unicode text that stands for it. Styling and spacing words map to "" or " ". |
 | `src/client/lib/sanitizeRichHtml.ts` | 254 | (no header comment; exports isSafeRichUrl) |
 | `src/client/lib/sectionAttribution.ts` | 107 | Per-section author attribution for topic body blocks. |
 | `src/client/lib/socket.ts` | 290 | (no header comment; exports disconnectSocketForAuthTransition) |
 | `src/client/lib/topicExport.ts` | 186 | (no header comment; exports ExportBlip) |
-| `src/client/lib/topicLoadReconcile.ts` | 105 | Reconcile a topic reload with what THIS tab has itself written since the reload was requested. |
+| `src/client/lib/topicLoadReconcile.ts` | 107 | Reconcile a topic reload with what THIS tab has itself written since the reload was requested. |
 | `src/client/lib/topicRoster.ts` | 36 | (no header comment; exports RosterPerson) |
 | `src/client/lib/upload.ts` | 97 | (no header comment; exports UploadResult) |
 | `src/client/lib/zipStore.ts` | 30 | Minimal ZIP writer (store, no compression) for the multi-topic export: enough for every unzip tool, no dependency. |
-| `src/client/main.tsx` | 470 | (no header comment; exports App) |
+| `src/client/main.tsx` | 464 | (no header comment; exports App) |
 | `src/client/rizzoma-main.tsx` | 7 | — |
 | `src/client/rizzoma.html` | 19 | — |
 | `src/client/settings.css` | 219 | settings.css - Authentic Rizzoma User Settings styling |
@@ -281,7 +283,7 @@ graph LR
 | `src/client/test-editor.html` | 395 | — |
 | `src/client/types/tiptap-react-nodeview.d.ts` | 26 | Type augmentation for @tiptap/react NodeView exports |
 
-## Server routes (16)
+## Server routes (17)
 
 | File | Lines | Header / first fact |
 |---|---:|---|
@@ -289,7 +291,7 @@ graph LR
 | `src/server/routes/blipSend.ts` | 200 | "Send to…" on a blip. |
 | `src/server/routes/blips.ts` | 966 | (no header comment; exports touchTopic) |
 | `src/server/routes/comments.ts` | 140 | — |
-| `src/server/routes/editor.ts` | 536 | Feature flag: set EDITOR_ENABLE=1 to enable endpoints |
+| `src/server/routes/editor.ts` | 453 | Feature flag: set EDITOR_ENABLE=1 to enable endpoints |
 | `src/server/routes/gadgets.ts` | 101 | Hard Gap #20 (2026-04-13): notes-scratchpad is the fourth real preview |
 | `src/server/routes/health.ts` | 59 | — |
 | `src/server/routes/inlineComments.ts` | 265 | — |
@@ -297,8 +299,9 @@ graph LR
 | `src/server/routes/mentions.ts` | 192 | Mentions Routes |
 | `src/server/routes/notifications.ts` | 309 | Notification Routes |
 | `src/server/routes/pollVotes.ts` | 164 | Reader votes on poll gadgets (23 Nov 2026, Hryhorii's report). |
+| `src/server/routes/search.ts` | 76 | GET /api/search?q=...&limit=20&offset=0[&mode=keyword] |
 | `src/server/routes/tasks.ts` | 294 | Tasks Routes |
-| `src/server/routes/topics.ts` | 894 | — |
+| `src/server/routes/topics.ts` | 833 | — |
 | `src/server/routes/uploads.ts` | 351 | (no header comment; exports uploadsRouter) |
 | `src/server/routes/waves.ts` | 1194 | — |
 
@@ -328,11 +331,11 @@ graph LR
 | `src/server/lib/virusScan.ts` | 155 | Commands using clamd's `z` prefix are framed with one trailing NUL byte. |
 | `src/server/lib/yjsDocCache.ts` | 367 | — |
 
-## Server other (42)
+## Server other (44)
 
 | File | Lines | Header / first fact |
 |---|---:|---|
-| `src/server/app.ts` | 223 | — |
+| `src/server/app.ts` | 225 | — |
 | `src/server/config.ts` | 25 | (no header comment; exports AppConfig) |
 | `src/server/couch_views/main/auth_by_user_id.js` | 20 | — |
 | `src/server/couch_views/main/blip.js` | 18 | — |
@@ -373,9 +376,11 @@ graph LR
 | `src/server/schemas/comment.ts` | 14 | (no header comment; exports CreateCommentSchema) |
 | `src/server/schemas/topic.ts` | 27 | Per-section author attribution sidecar returned to clients. Authorship is |
 | `src/server/schemas/wave.ts` | 69 | (no header comment; exports CreateWaveSchema) |
+| `src/server/search/queryParser.ts` | 375 | Search query language for Rizzoma (29 Nov 2026). |
+| `src/server/search/searchService.ts` | 370 | Search over blips (29 Nov 2026): keyword engine with a query language, meaning-based search and the two fused. |
 | `src/server/services/email.ts` | 513 | Email Notification Service |
 
-## Shared (12)
+## Shared (13)
 
 | File | Lines | Header / first fact |
 |---|---:|---|
@@ -384,6 +389,7 @@ graph LR
 | `src/shared/constants/textFormatting.js` | 40 | (no header comment; exports TextLevelParams) |
 | `src/shared/constants/textFormatting.ts` | 59 | Text formatting constants from original Rizzoma |
 | `src/shared/featureFlags.ts` | 54 | Feature flags for progressive rollout of Rizzoma core features |
+| `src/shared/secretMasking.ts` | 79 | Secret masking for search (29 Nov 2026). |
 | `src/shared/topicProjectionGuard.ts` | 44 | Guard against the blank-placeholder overwrite (incident 2026-11-16). |
 | `src/shared/types/blips.d.ts` | 13 | (no header comment; exports BlipHistoryEntry) |
 | `src/shared/types/blips.js` | 2 | # sourceMappingURL=blips.js.map |
@@ -406,15 +412,15 @@ graph LR
 | `src/types/vitest.d.ts` | 4 | Minimal global types for vitest when typechecking test files |
 | `src/types/winston.d.ts` | 6 | — |
 
-## Tests (138)
+## Tests (143)
 
 | File | Lines | Header / first fact |
 |---|---:|---|
 | `src/tests/client.AnonymousTopicRoute.test.tsx` | 80 | — |
 | `src/tests/client.AuthPanelSecurity.test.tsx` | 221 | — |
 | `src/tests/client.BlipEditor.test.ts` | 114 | Warm the EditorConfig module once up-front with a generous timeout. |
-| `src/tests/client.BlipMenu.test.tsx` | 632 | — |
-| `src/tests/client.EditorSearch.test.tsx` | 76 | — |
+| `src/tests/client.BlipMenu.test.tsx` | 635 | — |
+| `src/tests/client.BlipSendModal.test.ts` | 19 | — |
 | `src/tests/client.InlineComments.pluginKey.test.ts` | 44 | — |
 | `src/tests/client.LazyBlipSlot.test.tsx` | 106 | — |
 | `src/tests/client.PollReadCard.test.tsx` | 50 | @vitest-environment jsdom |
@@ -422,15 +428,17 @@ graph LR
 | `src/tests/client.RebuildPanel.test.tsx` | 98 | — |
 | `src/tests/client.RightToolsPanel.editMode.test.tsx` | 105 | — |
 | `src/tests/client.RightToolsPanel.followGreen.test.tsx` | 214 | — |
+| `src/tests/client.SearchResults.test.tsx` | 14 | — |
 | `src/tests/client.ShareModal.test.tsx` | 104 | — |
 | `src/tests/client.authCollaborationComponents.test.tsx` | 142 | — |
 | `src/tests/client.authCollaborationIntegration.test.tsx` | 94 | — |
 | `src/tests/client.authUiIsolation.test.tsx` | 180 | — |
-| `src/tests/client.authenticatedShellKey.test.tsx` | 134 | — |
+| `src/tests/client.authenticatedShellKey.test.tsx` | 132 | — |
 | `src/tests/client.blbContent.test.ts` | 124 | — |
 | `src/tests/client.blbEditorInvariant.test.ts` | 264 | — |
 | `src/tests/client.blipBodyTypography.test.ts` | 90 | Blip body text (paragraphs, list items, nested list items, .blip-text, every ProseMirror |
 | `src/tests/client.blipClipboardStore.test.ts` | 34 | — |
+| `src/tests/client.blipContributors.test.ts` | 59 | — |
 | `src/tests/client.blipCreateResponse.test.ts` | 38 | — |
 | `src/tests/client.blipPagination.test.ts` | 25 | — |
 | `src/tests/client.blipThreadNestedPointer.test.ts` | 29 | @vitest-environment jsdom |
@@ -474,7 +482,8 @@ graph LR
 | `src/tests/client.offlineAuthIsolation.test.tsx` | 769 | — |
 | `src/tests/client.participantAvatarCss.test.ts` | 23 | A participant photo is `position: absolute; inset: 0`. Its box must be positioned, or the photo covers the |
 | `src/tests/client.participantRoster.test.tsx` | 49 | — |
-| `src/tests/client.passwordResetBoot.test.tsx` | 94 | — |
+| `src/tests/client.passwordResetBoot.test.tsx` | 92 | — |
+| `src/tests/client.readRule.test.ts` | 33 | SDS, 4 Jul 2022: opening a green blip without clicking in it or changing anything leaves it green; |
 | `src/tests/client.referenceLists.test.tsx` | 94 | — |
 | `src/tests/client.richHtmlSanitizer.test.tsx` | 107 | — |
 | `src/tests/client.sandboxAppGadgetView.test.tsx` | 131 | — |
@@ -504,8 +513,7 @@ graph LR
 | `src/tests/routes.comments.inlineHealth.test.ts` | 105 | — |
 | `src/tests/routes.comments.test.ts` | 87 | — |
 | `src/tests/routes.editor.rebuild.test.ts` | 163 | Increase timeout for module loading with mocks |
-| `src/tests/routes.editor.search.test.ts` | 159 | Increase timeout for module loading with mocks |
-| `src/tests/routes.editor.test.ts` | 228 | Increase timeout for module loading with mocks |
+| `src/tests/routes.editor.test.ts` | 222 | Increase timeout for module loading with mocks |
 | `src/tests/routes.topics.authorizationMatrix.test.ts` | 1447 | — |
 | `src/tests/routes.topics.edgecases.test.ts` | 70 | — |
 | `src/tests/routes.topics.follow.test.ts` | 196 | — |
@@ -540,6 +548,9 @@ graph LR
 | `src/tests/server.passwordReset.test.ts` | 233 | — |
 | `src/tests/server.samlCrossSite.test.ts` | 113 | — |
 | `src/tests/server.samlSecurity.test.ts` | 34 | — |
+| `src/tests/server.searchAccess.test.ts` | 122 | Access is decided by the app's own rules: a person who is not a member of private topic "secret-topic" |
+| `src/tests/server.searchMasking.test.ts` | 68 | — |
+| `src/tests/server.searchQueryParser.test.ts` | 106 | — |
 | `src/tests/server.session.test.ts` | 185 | — |
 | `src/tests/server.sessionCredentialVersion.test.ts` | 90 | — |
 | `src/tests/server.socketAuthorization.test.ts` | 1334 | — |

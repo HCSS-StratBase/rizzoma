@@ -1,7 +1,7 @@
 import { Router, type Response } from 'express';
 import { findOne, getDoc, insertDoc, updateDoc } from '../lib/couch.js';
 import { emitEvent, emitEditorUpdate } from '../lib/socket.js';
-import { identityFromRequest, requireWaveAccess, resolveWaveAccess } from '../lib/access.js';
+import { requireWaveAccess } from '../lib/access.js';
 import { csrfProtect } from '../middleware/csrf.js';
 import { yjsDocCache } from '../lib/yjsDocCache.js';
 import type { Blip } from '../schemas/wave.js';
@@ -445,91 +445,8 @@ if (!ENABLED) {
     res.status(202).json(serializeJob(job));
   });
 
-  const buildSnippet = (text: string | undefined, query: string): string | null => {
-    if (!text) return null;
-    if (!query) return text.slice(0, 120) + (text.length > 120 ? '…' : '');
-    const lower = text.toLowerCase();
-    const needle = query.toLowerCase();
-    const idx = lower.indexOf(needle);
-    const radius = 60;
-    const start = idx >= 0 ? Math.max(0, idx - radius) : 0;
-    const end = idx >= 0 ? Math.min(text.length, idx + needle.length + radius) : Math.min(text.length, radius * 2);
-    const snippet = text.slice(start, end).replace(/\s+/g, ' ').trim();
-    const prefix = start > 0 ? '…' : '';
-    const suffix = end < text.length ? '…' : '';
-    return `${prefix}${snippet}${suffix}`;
-  };
-
-  // GET /api/editor/search?q=foo&limit=20 — find waves with materialized text match
-  router.get('/search', async (req, res) => {
-    try {
-      const rawQ = String((req.query as any).q || '');
-      const q = rawQ.trim();
-      let limit = Math.min(Math.max(parseInt(String((req.query as any).limit ?? '20'), 10) || 20, 1), 100);
-      const blipIdFilter = ((req.query as any).blipId ? String((req.query as any).blipId).trim() : '') || undefined;
-      const bookmark = ((req.query as any).bookmark ? String((req.query as any).bookmark).trim() : '') || undefined;
-      if (!q) { res.json({ results: [], nextBookmark: null }); return; }
-      if (q.length > 256) {
-        res.status(400).json({ error: 'query_too_long' });
-        return;
-      }
-      if (q.length < 2) {
-        limit = Math.min(limit, 10);
-      }
-      const safe = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const selector: any = {
-        type: EDITOR_SNAPSHOT_TYPE,
-        text: { $regex: `(?i).*${safe}.*` },
-        // Wave-level legacy snapshots have no durable content generation and
-        // therefore cannot be proven current after a child blip replacement.
-        // Search only generation-scoped snapshots tied to a concrete blip.
-        blipId: blipIdFilter || { $exists: true },
-      };
-      const { find } = await import('../lib/couch.js');
-      // Preserve CouchDB bookmark boundaries exactly. Over-fetching and then
-      // slicing after authorization would advance the bookmark past visible
-      // results that were not returned, silently skipping them on page 2.
-      const fetchLimit = limit;
-      const options: any = { limit: fetchLimit, sort: [{ updatedAt: 'desc' }] };
-      if (bookmark) options.bookmark = bookmark;
-      let r: any;
-      try {
-        r = await (find as any)(selector, options);
-      } catch {
-        const fallback = { ...options };
-        delete fallback.sort;
-        r = await (find as any)(selector, fallback);
-      }
-      const docs = Array.isArray(r?.docs) ? r.docs : [];
-      const identity = identityFromRequest(req);
-      const accessChecks = await Promise.all(docs.map(async (d: any) => {
-        const waveId = String(d?.waveId || '');
-        const blipId = normalizedBlipId(d?.blipId);
-        if (!waveId || !blipId) return null;
-        try {
-          const access = await resolveWaveAccess(waveId, identity);
-          if (!access.canRead) return null;
-          return await withBlipLock(blipId, async () => {
-            const target = await resolveEditorTarget(null, waveId, blipId);
-            return target && hasExactGeneration(d, target.yjsGeneration) ? d : null;
-          });
-        } catch {
-          return null;
-        }
-      }));
-      const paged = accessChecks.filter(Boolean).slice(0, limit) as any[];
-      const nextBookmark = docs.length >= fetchLimit && r?.bookmark ? r.bookmark : null;
-      const results = paged.map((d: any) => ({
-        waveId: d.waveId,
-        blipId: d.blipId,
-        updatedAt: d.updatedAt,
-        snippet: buildSnippet((d as any)?.text, q),
-      }));
-      res.json({ results, nextBookmark });
-    } catch (e: any) {
-      res.status(500).json({ error: e?.message || 'editor_search_error' });
-    }
-  });
+  // GET /api/editor/search (a case-insensitive regex over snapshot text) was removed on 29 Nov 2026;
+  // search is /api/search (src/server/routes/search.ts).
 }
 
 export default router;

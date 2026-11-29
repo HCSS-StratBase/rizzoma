@@ -5,8 +5,8 @@ version: 1.0.0
 status: active
 owner: Stephan De Spiegeleire (SDS)
 last_verified: 2026-11-07
-source_branch: feat/blip-send-to
-source_commit: 5e361825
+source_branch: feat/hybrid-search
+source_commit: a7c687fa
 generated: true
 ---
 
