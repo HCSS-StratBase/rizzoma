@@ -117,6 +117,7 @@ a.search-result-item.search-hit {
   user-select: text;
   max-height: 70vh;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .search-help-title {
@@ -129,14 +130,17 @@ a.search-result-item.search-hit {
   width: 100%;
 }
 
-.search-help td {
-  vertical-align: top;
-  padding: 3px 4px;
+.search-help tr {
+  display: block;
   border-top: 1px solid #EEF3F7;
+  padding: 4px 2px;
 }
 
-.search-help td:first-child {
-  white-space: nowrap;
+/* the panel is as narrow as the topics column: example above, explanation below, no sideways scrolling */
+.search-help td {
+  display: block;
+  padding: 1px 2px;
+  overflow-wrap: anywhere;
 }
 
 .search-help code {
@@ -162,6 +166,3 @@ a.search-result-item.search-hit {
   color: #8ea0b2;
 }
 
-@media (max-width: 600px) {
-  .search-help td:first-child { white-space: normal; }
-}
