@@ -132,17 +132,34 @@ export function safeSnippet(hit: Hit): string {
   return escapeHtml(maskSecrets(shown));
 }
 
+/**
+ * Topic ids the person may read, cached per person for ACCESS_CACHE_MS. A topic shared with them in that window
+ * can be missing from results for up to that long; a topic taken away from them never shows, because every result
+ * is checked again with resolveWaveAccess before it is returned.
+ */
+const ACCESS_CACHE_MS = 30_000;
+const accessCache = new Map<string, { ids: string[]; at: number }>();
 async function accessibleTopicIds(identity: AccessIdentity): Promise<string[]> {
+  const key = identity.id ? `u:${identity.id}` : identity.email ? `e:${identity.email}` : 'anonymous';
+  const hit = accessCache.get(key);
+  if (hit && Date.now() - hit.at < ACCESS_CACHE_MS) return hit.ids;
   const selector = await buildAccessibleTopicSelector(identity, false);
   const ids: string[] = [];
   let bookmark: string | undefined;
   for (let page = 0; page < 50; page += 1) {
-    const r: any = await find<{ _id: string }>(selector, { limit: 5000, bookmark } as any);
+    const r: any = await find<{ _id: string }>(selector, { limit: 5000, bookmark, fields: ['_id'] } as any);
     for (const d of r.docs || []) if (d?._id) ids.push(String(d._id));
     if (!r.docs || r.docs.length < 5000 || !r.bookmark) break;
     bookmark = r.bookmark;
   }
+  if (accessCache.size > 5000) accessCache.clear();
+  accessCache.set(key, { ids, at: Date.now() });
   return ids;
+}
+
+/** For tests: forget cached access lists. */
+export function clearSearchAccessCache(): void {
+  accessCache.clear();
 }
 
 /** Blip ids (search document ids) the person has not read, among the given candidates. */
@@ -225,19 +242,26 @@ export async function runSearch(args: {
     || f.after !== undefined || f.has.length || f.unread || f.mentionsMe;
   if (!parsed.root && !anyFilter) return base;
 
+  const hybrid = !args.keywordOnly && !parsed.hasOperators && Boolean(parsed.plainText);
+  // the query embedding does not depend on access: compute both at once
+  const te = Date.now();
+  const embedding: Promise<number[] | null> = hybrid
+    ? ml('/embed', { texts: [parsed.plainText] })
+      .then((e) => { timings['embed_ms'] = Date.now() - te; return e.vectors[0] as number[]; })
+      .catch(() => null)
+    : Promise.resolve(null);
   const topicIds = await accessibleTopicIds(args.identity);
   timings['access_ms'] = Date.now() - t0;
   if (topicIds.length === 0) return base;
   const filter = [{ terms: { topic_id: topicIds } }, ...filterClauses(f, args.identity.id)];
 
-  const hybrid = !args.keywordOnly && !parsed.hasOperators && Boolean(parsed.plainText);
   const keywordQuery = parsed.root ? (hybrid ? plainKeywordQuery(parsed.plainText) : toOpenSearch(parsed.root)) : { match_all: {} };
   const needsScan = f.unread; // applied after the engine
   const kwSize = hybrid || needsScan ? Math.max(HYBRID_POOL, needsScan ? UNREAD_SCAN : 0) : args.limit + 1;
   const kwFrom = hybrid || needsScan ? 0 : args.offset;
 
   const tk = Date.now();
-  const kw = await os(`/${ALIAS}/_search`, {
+  const keywordSearch = os(`/${ALIAS}/_search`, {
     from: kwFrom,
     size: kwSize,
     track_total_hits: true,
@@ -245,8 +269,32 @@ export async function runSearch(args: {
     query: { bool: { must: [keywordQuery], filter } },
     highlight: HIGHLIGHT,
     aggs: { topics: { cardinality: { field: 'topic_id', precision_threshold: 40000 } } },
-  });
-  timings['keyword_ms'] = Date.now() - tk;
+  }).then((r) => { timings['keyword_ms'] = Date.now() - tk; return r; });
+  const vectorSearch: Promise<Hit[] | null> = embedding.then(async (vec) => {
+    if (!vec) return null;
+    const tn = Date.now();
+    const sem = await os(`/${ALIAS}/_search`, {
+      size: HYBRID_POOL,
+      _source: SOURCE_FIELDS,
+      query: {
+        bool: {
+          must: [{
+            nested: {
+              path: 'passages',
+              score_mode: 'max',
+              query: { knn: { 'passages.vec': { vector: vec, k: 300 } } },
+            },
+          }],
+          // blips without any text (only a picture, or empty) carry just their title and path in the vector
+          filter: [...filter, { range: { text_chars: { gt: 0 } } }],
+        },
+      },
+      highlight: { ...HIGHLIGHT, highlight_query: plainKeywordQuery(parsed.plainText) },
+    });
+    timings['vector_ms'] = Date.now() - tn;
+    return (sem?.hits?.hits || []) as Hit[];
+  }).catch(() => null);
+  const [kw, semResult] = await Promise.all([keywordSearch, vectorSearch]);
   base.wordMatches = Number(kw?.hits?.total?.value || 0);
   base.wordMatchTopics = Number(kw?.aggregations?.topics?.value || 0);
   const kwHits: Hit[] = kw?.hits?.hits || [];
@@ -258,33 +306,8 @@ export async function runSearch(args: {
     ordered = kwHits.map((hit) => ({ hit, by: 'words' as const }));
   } else {
     base.mode = 'hybrid';
-    let semHits: Hit[] = [];
-    try {
-      const te = Date.now();
-      const emb = await ml('/embed', { texts: [parsed.plainText] });
-      timings['embed_ms'] = Date.now() - te;
-      const tn = Date.now();
-      const sem = await os(`/${ALIAS}/_search`, {
-        size: HYBRID_POOL,
-        _source: SOURCE_FIELDS,
-        query: {
-          bool: {
-            must: [{
-              nested: {
-                path: 'passages',
-                score_mode: 'max',
-                query: { knn: { 'passages.vec': { vector: emb.vectors[0], k: 300 } } },
-              },
-            }],
-            // blips without any text (only a picture, or empty) carry just their title and path in the vector
-            filter: [...filter, { range: { text_chars: { gt: 0 } } }],
-          },
-        },
-        highlight: { ...HIGHLIGHT, highlight_query: plainKeywordQuery(parsed.plainText) },
-      });
-      timings['vector_ms'] = Date.now() - tn;
-      semHits = sem?.hits?.hits || [];
-    } catch {
+    const semHits: Hit[] = semResult ?? [];
+    if (semResult === null) {
       base.mode = 'keyword (meaning search unavailable)';
       base.warnings = [...base.warnings, 'Meaning-based search is not available right now; showing word matches only.'];
     }

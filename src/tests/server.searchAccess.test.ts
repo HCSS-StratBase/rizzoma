@@ -14,7 +14,7 @@ vi.mock('../server/lib/couch.js', () => ({
   getDoc: vi.fn(async () => null),
 }));
 
-import { runSearch } from '../server/search/searchService';
+import { clearSearchAccessCache, runSearch } from '../server/search/searchService';
 
 type Sent = { url: string; body: any };
 let sent: Sent[] = [];
@@ -29,6 +29,7 @@ function hit(topic: string, id: string, text: string) {
 }
 
 beforeEach(() => {
+  clearSearchAccessCache();
   sent = [];
   global.fetch = vi.fn(async (url: any, init?: any) => {
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
