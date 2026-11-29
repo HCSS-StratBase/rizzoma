@@ -727,13 +727,12 @@ export function BlipMenu({
           {!isTopicRoot && canEdit && onToggleCollapseByDefault && (
             <button
               className={`menu-btn is-folded-by-default delimitered-right js-is-folded-by-default ${collapseByDefault ? 'active' : ''}`}
-              title={collapseByDefault ? 'Expand this thread by default' : 'Collapse this thread by default'}
+              title="Hide"
+              aria-label="Hide"
               aria-pressed={collapseByDefault ? 'true' : 'false'}
               data-testid="blip-menu-collapse-default"
               onClick={onToggleCollapseByDefault}
-            >
-              Hide
-            </button>
+            />
           )}
 
           {/* Delete blip */}
@@ -764,19 +763,9 @@ export function BlipMenu({
             {showOverflow && renderOtherDropdown('edit')}
           </div>
 
-          {/* Inline comment Affordance & Emoji (Accessible extra) */}
-          {onCreateInlineChild && (
-            <button
-              className="menu-btn icon-button"
-              title="Insert inline comment at cursor"
-              onClick={onCreateInlineChild}
-              disabled={!canComment}
-              data-testid="blip-menu-insert-inline-comment"
-              style={{ width: 'auto', padding: '0 4px', fontSize: '11px', color: '#FFF' }}
-            >
-              💬+
-            </button>
-          )}
+          {/* Emoji (accessible extra). The inline-comment button that sat here was removed on
+              SDS's request (29 Nov 2026): Ctrl+Enter inserts a comment at the cursor; phones keep
+              "Insert inline comment" in the bottom sheet. */}
           <div className="emoji-picker-container" ref={emojiPickerRef}>
             <button
               className={`menu-btn icon-button ${showEmojiPicker ? 'active' : ''}`}
@@ -889,13 +878,12 @@ export function BlipMenu({
         {!isTopicRoot && canEdit && onToggleCollapseByDefault && (
           <button
             className={`menu-btn is-folded-by-default delimitered-right js-is-folded-by-default ${collapseByDefault ? 'active' : ''}`}
-            title={collapseByDefault ? 'Expand this thread by default' : 'Collapse this thread by default'}
+            title="Hide"
+            aria-label="Hide"
             aria-pressed={collapseByDefault ? 'true' : 'false'}
             data-testid="blip-menu-collapse-default"
             onClick={onToggleCollapseByDefault}
-          >
-            Hide
-          </button>
+          />
         )}
 
         {/* Delete blip */}

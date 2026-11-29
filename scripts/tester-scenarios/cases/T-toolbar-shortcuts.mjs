@@ -93,7 +93,7 @@ export default [
     },
   },
   {
-    id: 'T08', family: 'T', title: 'insert inline comment button and emoji button work from the toolbar; the emoji is stored',
+    id: 'T08', family: 'T', title: 'the toolbar has no inline-comment button (Ctrl+Enter does it, removed 29 Nov 2026); the emoji button works and is stored',
     rows: ['3.12', '14.11', '15.7'],
     async run(ctx) {
       const { a, id } = await blipInEdit(ctx, 'toolbar extras', 'EXT');
@@ -101,11 +101,9 @@ export default [
       await tb(a, 'blip-menu-emoji').click(); await sleep(800);
       await a.page.locator('button.epr-emoji').first().click().catch(() => undefined);
       await sleep(600);
-      await tb(a, 'blip-menu-insert-inline-comment').click(); await sleep(2500);
-      await a.page.keyboard.type('viaButton', { delay: 25 }); await sleep(1500);
+      ctx.ok((await tb(a, 'blip-menu-insert-inline-comment').count()) === 0, 'no inline-comment button on the edit toolbar');
       await a.doneAll(); await sleep(2000);
       const list = await a.blips(id);
-      ctx.ok(list.some((x) => plain(x.content) === 'viaButton'), 'the toolbar inline-comment button creates a child that takes typed text', list.map((x) => plain(x.content)).join(','));
       ctx.ok(/[^\x00-\x7F]/.test(plain(list.find((x) => plain(x.content).startsWith('EXT'))?.content)), 'an emoji character was inserted');
     },
   },
