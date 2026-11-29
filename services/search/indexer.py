@@ -397,6 +397,27 @@ def validate(couch, docs, st):
     return v
 
 
+def sweep_pending(docs, st, limit=32):
+    """Embed documents that were indexed while the embedding service was down (bounded per loop)."""
+    try:
+        http("GET", ML_URL + "/health", timeout=3)
+    except Exception:  # noqa: BLE001 - service still down or loading; try again next loop
+        return 0
+    pend = os_("POST", "/%s/_search" % ALIAS, {"size": limit, "_source": False,
+                                                 "query": {"term": {"embed_pending": True}}})["hits"]["hits"]
+    if not pend:
+        st["embed_pending"] = 0
+        return 0
+    redo = [build_doc(docs.get(h["_id"]) or {}, docs) for h in pend]
+    gone = [h["_id"] for h, r in zip(pend, redo) if r is None]
+    delete_ids(gone)
+    n = index_docs([x for x in redo if x], st)
+    os_("POST", "/%s/_refresh" % ALIAS)
+    st["embed_pending"] = os_("POST", "/%s/_count" % ALIAS, {"query": {"term": {"embed_pending": True}}})["count"]
+    st["progress_at"] = time.time()
+    return n
+
+
 # ------------------------------------------------------------------------------------------------ main loop
 def handle_change(ch, couch, docs, st):
     doc_id = ch["id"]
@@ -459,12 +480,16 @@ def main():
                 save_state(st)
                 validate(couch, docs, st)
                 last_validate = time.time()
+            if st.get("embed_pending", 1):
+                st["status"] = "embedding_backlog"
+                sweep_pending(docs, st)
             st["status"] = "following"
             save_state(st)
             res = couch.request(
                 "GET",
-                couch.db_path("/_changes?feed=longpoll&include_docs=true&timeout=50000&limit=200&since=%s"
-                              % urllib.request.quote(str(st.get("last_seq") or "0"), safe="")),
+                couch.db_path("/_changes?feed=longpoll&include_docs=true&timeout=%d&limit=200&since=%s"
+                              % (1000 if st.get("embed_pending") else 50000,
+                                 urllib.request.quote(str(st.get("last_seq") or "0"), safe=""))),
                 timeout=70,
             )
             for k, ch in enumerate(res.get("results", [])):
