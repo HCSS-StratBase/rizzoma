@@ -68,6 +68,7 @@ MAPPING = {
         "has_task": {"type": "boolean"},
         "has_mention": {"type": "boolean"},
         "embed_pending": {"type": "boolean"},
+        "text_chars": {"type": "integer"},
         "passages": {"type": "nested", "properties": {
             "n": {"type": "integer"},
             "vec": {"type": "knn_vector", "dimension": DIM,
@@ -277,21 +278,24 @@ def build_doc(d, docs):
             "created_at": int(d.get("createdAt") or 0), "updated_at": int(d.get("updatedAt") or d.get("createdAt") or 0),
             "tags": sorted(ex.tags), "mentioned_ids": sorted(ex.mentions), "has_link": ex.links > 0,
             "has_image": ex.images > 0, "has_task": ex.tasks > 0, "has_mention": bool(ex.mentions),
+            "text_chars": len(text),
         }
     if d.get("type") == "topic":
         if d.get("deleted"):
             return None
         content = re.sub(r"<h1[^>]*>.*?</h1>", "", d.get("content") or "", flags=re.I | re.S)
         ex = extract(content)
+        root_text = ex.text()
         title = d.get("title") or ""
         author = docs.get(d.get("authorId")) if d.get("authorId") else None
         return {
             "_id": d["_id"], "doc_kind": "topic_root", "topic_id": d["_id"], "blip_id": d["_id"], "parent_id": None,
-            "text": mask_secrets(ex.text()), "topic_title": mask_secrets(title), "path": "",
+            "text": mask_secrets(root_text), "topic_title": mask_secrets(title), "path": "",
             "author": (author or {}).get("name") or "", "author_id": d.get("authorId") or "",
             "created_at": int(d.get("createdAt") or 0), "updated_at": int(d.get("updatedAt") or d.get("createdAt") or 0),
             "tags": sorted(ex.tags), "mentioned_ids": sorted(ex.mentions), "has_link": ex.links > 0,
             "has_image": ex.images > 0, "has_task": ex.tasks > 0, "has_mention": bool(ex.mentions),
+            "text_chars": len(root_text),
         }
     return None
 
