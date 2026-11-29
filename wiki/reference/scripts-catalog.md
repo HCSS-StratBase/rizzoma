@@ -6,13 +6,13 @@ status: active
 owner: Stephan De Spiegeleire (SDS)
 last_verified: 2026-11-07
 source_branch: feat/hybrid-search
-source_commit: a3b07322
+source_commit: a7c687fa
 generated: true
 ---
 
 # Scripts Catalog
 
-**¶1** □ GENERATED. 256 files in `scripts/`, 75 npm scripts, 10 project hooks in `.claude/hooks/`. Purpose text is each file's own header; `(no header comment...)` means none exists. See [gates and sweeps](../verification/gates-sweeps-and-deployment.md) and [legacy visual parity](../subsystems/legacy-visual-parity.md).
+**¶1** □ GENERATED. 257 files in `scripts/`, 75 npm scripts, 10 project hooks in `.claude/hooks/`. Purpose text is each file's own header; `(no header comment...)` means none exists. See [gates and sweeps](../verification/gates-sweeps-and-deployment.md) and [legacy visual parity](../subsystems/legacy-visual-parity.md).
 
 ## Structure (`Continuant` — `graph TD`)
 
@@ -115,7 +115,7 @@ graph LR
 | `cap:run:android` | `node node_modules/@capacitor/cli/bin/capacitor run android` |
 | `cap:run:ios` | `node node_modules/@capacitor/cli/bin/capacitor run ios` |
 
-## scripts/ (256)
+## scripts/ (257)
 
 | File | Lines | Header / first fact |
 |---|---:|---|
@@ -286,6 +286,7 @@ graph LR
 | `scripts/rizzoma_sanity_sweep.mjs` | 323 | Rizzoma sanity sweep — analog of scripts ⁄ visual_sanity_analyze.mjs. |
 | `scripts/search/export-secret-patterns.ts` | 11 | Writes services/search ⁄ secret_patterns.json from src/shared ⁄ secretMasking.ts so the Python indexer masks |
 | `scripts/search/install-vps-search.sh` | 85 | Install or update the Rizzoma search services on the VPS. One-shot, run by a person. |
+| `scripts/search/verify-search-prod.mjs` | 173 | Production check of search as a NON-OWNER (Fractal Tester 1), one-shot, on a private Xvfb display: |
 | `scripts/shot_fractal_after.mjs` | 27 | — |
 | `scripts/shot_topic.mjs` | 14 | — |
 | `scripts/start-all.sh` | 105 | Colors for output |

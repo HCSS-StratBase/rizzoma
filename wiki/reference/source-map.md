@@ -6,7 +6,7 @@ status: active
 owner: Stephan De Spiegeleire (SDS)
 last_verified: 2026-11-07
 source_branch: feat/hybrid-search
-source_commit: a3b07322
+source_commit: a7c687fa
 generated: true
 ---
 
@@ -40,7 +40,7 @@ graph LR
     P --> K["code"]
 ```
 
-## Client components (131)
+## Client components (133)
 
 | File | Lines | Header / first fact |
 |---|---:|---|
@@ -90,6 +90,8 @@ graph LR
 | `src/client/components/RizzomaTopicDetail.tsx` | 2447 | (no header comment; exports shouldThrottleSocketTopicLoad) |
 | `src/client/components/RizzomaTopicsList.css` | 237 | Authentic Legacy Rizzoma Topics List Styles |
 | `src/client/components/RizzomaTopicsList.tsx` | 400 | (no header comment; exports snippetWithFormulas) |
+| `src/client/components/SearchResults.css` | 168 | Search results in the topics panel: same row look as the original Rizzoma topic list (012-topics-search-results.png). |
+| `src/client/components/SearchResults.tsx` | 188 | Blip-level search results for the topics panel (29 Nov 2026). Rows keep the original Rizzoma topic-row look |
 | `src/client/components/ShareModal.css` | 175 | ShareModal.css - Authentic Legacy Rizzoma Share Popover Style |
 | `src/client/components/ShareModal.tsx` | 238 | (no header comment; exports ShareModal) |
 | `src/client/components/ShellAuthControls.css` | 197 | — |
@@ -281,7 +283,7 @@ graph LR
 | `src/client/test-editor.html` | 395 | — |
 | `src/client/types/tiptap-react-nodeview.d.ts` | 26 | Type augmentation for @tiptap/react NodeView exports |
 
-## Server routes (16)
+## Server routes (17)
 
 | File | Lines | Header / first fact |
 |---|---:|---|
@@ -297,6 +299,7 @@ graph LR
 | `src/server/routes/mentions.ts` | 192 | Mentions Routes |
 | `src/server/routes/notifications.ts` | 309 | Notification Routes |
 | `src/server/routes/pollVotes.ts` | 164 | Reader votes on poll gadgets (23 Nov 2026, Hryhorii's report). |
+| `src/server/routes/search.ts` | 76 | GET /api/search?q=...&limit=20&offset=0[&mode=keyword] |
 | `src/server/routes/tasks.ts` | 294 | Tasks Routes |
 | `src/server/routes/topics.ts` | 833 | — |
 | `src/server/routes/uploads.ts` | 351 | (no header comment; exports uploadsRouter) |
@@ -328,7 +331,7 @@ graph LR
 | `src/server/lib/virusScan.ts` | 155 | Commands using clamd's `z` prefix are framed with one trailing NUL byte. |
 | `src/server/lib/yjsDocCache.ts` | 367 | — |
 
-## Server other (42)
+## Server other (44)
 
 | File | Lines | Header / first fact |
 |---|---:|---|
@@ -373,6 +376,8 @@ graph LR
 | `src/server/schemas/comment.ts` | 14 | (no header comment; exports CreateCommentSchema) |
 | `src/server/schemas/topic.ts` | 27 | Per-section author attribution sidecar returned to clients. Authorship is |
 | `src/server/schemas/wave.ts` | 69 | (no header comment; exports CreateWaveSchema) |
+| `src/server/search/queryParser.ts` | 375 | Search query language for Rizzoma (29 Nov 2026). |
+| `src/server/search/searchService.ts` | 370 | Search over blips (29 Nov 2026): keyword engine with a query language, meaning-based search and the two fused. |
 | `src/server/services/email.ts` | 513 | Email Notification Service |
 
 ## Shared (13)
@@ -407,7 +412,7 @@ graph LR
 | `src/types/vitest.d.ts` | 4 | Minimal global types for vitest when typechecking test files |
 | `src/types/winston.d.ts` | 6 | — |
 
-## Tests (139)
+## Tests (143)
 
 | File | Lines | Header / first fact |
 |---|---:|---|
@@ -423,6 +428,7 @@ graph LR
 | `src/tests/client.RebuildPanel.test.tsx` | 98 | — |
 | `src/tests/client.RightToolsPanel.editMode.test.tsx` | 105 | — |
 | `src/tests/client.RightToolsPanel.followGreen.test.tsx` | 214 | — |
+| `src/tests/client.SearchResults.test.tsx` | 14 | — |
 | `src/tests/client.ShareModal.test.tsx` | 104 | — |
 | `src/tests/client.authCollaborationComponents.test.tsx` | 142 | — |
 | `src/tests/client.authCollaborationIntegration.test.tsx` | 94 | — |
@@ -542,6 +548,9 @@ graph LR
 | `src/tests/server.passwordReset.test.ts` | 233 | — |
 | `src/tests/server.samlCrossSite.test.ts` | 113 | — |
 | `src/tests/server.samlSecurity.test.ts` | 34 | — |
+| `src/tests/server.searchAccess.test.ts` | 122 | Access is decided by the app's own rules: a person who is not a member of private topic "secret-topic" |
+| `src/tests/server.searchMasking.test.ts` | 68 | — |
+| `src/tests/server.searchQueryParser.test.ts` | 106 | — |
 | `src/tests/server.session.test.ts` | 185 | — |
 | `src/tests/server.sessionCredentialVersion.test.ts` | 90 | — |
 | `src/tests/server.socketAuthorization.test.ts` | 1334 | — |

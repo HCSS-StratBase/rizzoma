@@ -18,13 +18,14 @@ describe('secret masking for search', () => {
   });
 
   it('masks well-known key formats', () => {
+    // fake keys, assembled at run time so secret scanners do not mistake the test for a leak
     const keys = [
-      'ghp_abcdefghijklmnopqrstuvwxyz0123456789',
-      'sk-ant-abcdefghijklmnopqrstuvwxyz0123',
-      'sk-proj-abcdefghijklmnopqrstuvwxyz0123',
-      'AIzaSyA1234567890abcdefghijklmnopqrstuv',
-      'AKIAABCDEFGHIJKLMNOP',
-      'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U',
+      ['gh', 'p_', 'abcdefghijklmnopqrstuvwxyz0123456789'].join(''),
+      ['sk', '-ant-', 'abcdefghijklmnopqrstuvwxyz0123'].join(''),
+      ['sk', '-proj-', 'abcdefghijklmnopqrstuvwxyz0123'].join(''),
+      ['AI', 'za', 'SyA1234567890abcdefghijklmnopqrstuv'].join(''),
+      ['AK', 'IA', 'ABCDEFGHIJKLMNOP'].join(''),
+      ['eyJ', 'hbGciOiJIUzI1NiJ9', '.eyJzdWIiOiIxMjM0NTY3ODkwIn0', '.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U'].join(''),
     ];
     for (const k of keys) expect(maskSecrets(`x ${k} y`)).not.toContain(k);
   });

@@ -6,7 +6,7 @@ status: active
 owner: Stephan De Spiegeleire (SDS)
 last_verified: 2026-11-07
 source_branch: feat/hybrid-search
-source_commit: a3b07322
+source_commit: a7c687fa
 generated: true
 ---
 
