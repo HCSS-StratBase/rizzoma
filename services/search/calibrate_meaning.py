@@ -9,6 +9,7 @@ import urllib.request
 
 OS = "http://127.0.0.1:9201/rizzoma_blips/_search"
 ML = "http://127.0.0.1:8791/embed"
+RR = "http://127.0.0.1:8791/rerank"
 QUERIES = {
     "nonsense": ["qqqqnotfoundqqqq", "xyzzy plugh", "asdfgh jkl", "zzzz", "kumquat orbital tuba"],
     "sensible": ["toolbar overflow", "kanban board gadget", "follow the green unread", "drone strikes Ukraine",
@@ -24,8 +25,14 @@ def post(url, body):
 for group, qs in QUERIES.items():
     for q in qs:
         v = post(ML, {"texts": [q]})["vectors"][0]
-        hits = post(OS, {"size": 5, "_source": ["text"], "query": {"nested": {"path": "passages", "score_mode": "max",
-                    "query": {"knn": {"passages.vec": {"vector": v, "k": 50}}}}}})["hits"]["hits"]
-        scores = [round(h["_score"], 3) for h in hits]
-        top = (hits[0]["_source"].get("text") or "").replace("\n", " ")[:60] if hits else ""
-        print("%-9s %-28s %s | %s" % (group, q, scores, top))
+        hits = post(OS, {"size": 12, "_source": ["text", "topic_title", "path"], "query": {"bool": {
+            "must": [{"nested": {"path": "passages", "score_mode": "max",
+                                 "query": {"knn": {"passages.vec": {"vector": v, "k": 50}}}}}],
+            "filter": [{"range": {"text_chars": {"gt": 0}}}]}}})["hits"]["hits"]
+        scores = [round(h["_score"], 3) for h in hits[:5]]
+        docs = ["%s\n%s\n%s" % (h["_source"].get("topic_title", ""), h["_source"].get("path", ""), h["_source"].get("text", ""))
+                for h in hits]
+        rr = post(RR, {"query": q, "docs": docs})["scores"] if docs else []
+        best = max(range(len(rr)), key=lambda i: rr[i]) if rr else None
+        top = docs[best].replace("\n", " ")[:70] if best is not None else ""
+        print("%-9s %-26s vec=%s rerank_max=%s | %s" % (group, q, scores, round(rr[best], 2) if rr else None, top))
