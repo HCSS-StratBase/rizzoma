@@ -10,8 +10,6 @@ import IntroOverlay, { introIsPending } from './components/IntroOverlay';
 import { Toast, toast } from './components/Toast';
 import { StatusBar } from './components/StatusBar';
 import { RizzomaTopicDetail } from './components/RizzomaTopicDetail';
-import { EditorSearch } from './components/EditorSearch';
-import { EditorAdmin } from './components/EditorAdmin';
 import { GreenNavigation } from './components/GreenNavigation';
 import { RizzomaLayout } from './components/RizzomaLayout';
 import { FEATURES } from '@shared/featureFlags';
@@ -387,7 +385,7 @@ export function App() {
       <div style={{ fontFamily: 'sans-serif', padding: 16, maxWidth: 720 }}>
         <h1>Rizzoma (Modern)</h1>
         <nav style={{ marginBottom: 12 }}>
-          <a href="#/">Topics</a> | <a href="#/waves">Waves</a> | <a href="#/editor/search">Editor search</a> | <a href="#/editor/admin">Editor admin</a>
+          <a href="#/">Topics</a> | <a href="#/waves">Waves</a>
         </nav>
         <p>
           API health: <a href="/api/health" target="_blank" rel="noreferrer">/api/health</a>
@@ -405,11 +403,7 @@ export function App() {
           {error ? <div style={{ color: 'red', marginTop: 8 }}>{error}</div> : null}
         </section>
 
-        {route.startsWith('#/editor/admin') ? (
-          <EditorAdmin />
-        ) : route.startsWith('#/editor/search') ? (
-          <EditorSearch />
-        ) : route.startsWith('#/waves') && !currentId ? (
+        {route.startsWith('#/waves') && !currentId ? (
           <WavesList />
         ) : route.startsWith('#/wave/') && currentId ? (
           <WaveView id={currentId} />

@@ -3,6 +3,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { formatLatexToPlain } from '../lib/renderLatex';
 import './RizzomaTopicsList.css';
+import { SearchHelp, SearchResults } from './SearchResults';
 
 interface Topic {
   id: string;
@@ -81,7 +82,10 @@ const PAGE_SIZE = 20;
 export function RizzomaTopicsList({ onTopicSelect, selectedTopicId, isAuthed }: RizzomaTopicsListProps) {
   const [topics, setTopics] = useState<Topic[]>([]);
   const [loading, setLoading] = useState(true);
+  // What is typed, and the query that runs (300 ms after the last key, or at once on Enter).
+  const [searchInput, setSearchInput] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [showSearchHelp, setShowSearchHelp] = useState(false);
   // Inbox / All / By me, as in the original topics list (contract row 13.8).
   const [topicFilter, setTopicFilter] = useState<'all' | 'inbox' | 'mine'>('all');
   const { user: currentUser } = useAuth();
@@ -107,7 +111,6 @@ export function RizzomaTopicsList({ onTopicSelect, selectedTopicId, isAuthed }: 
       const params = new URLSearchParams();
       params.set('limit', String(PAGE_SIZE));
       params.set('offset', append ? String(topics.length) : '0');
-      if (searchTerm) params.set('q', searchTerm);
 
       const response = await api(`/api/topics?${params.toString()}`);
       if (response.ok && response.data) {
@@ -164,7 +167,12 @@ export function RizzomaTopicsList({ onTopicSelect, selectedTopicId, isAuthed }: 
       if (refreshTimer !== null) window.clearTimeout(refreshTimer);
       window.removeEventListener('rizzoma:refresh-topics', handleRefresh);
     };
-  }, [searchTerm, isAuthed]);
+  }, [isAuthed]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setSearchTerm(searchInput.trim()), 300);
+    return () => window.clearTimeout(t);
+  }, [searchInput]);
 
   // Cleanup hover timeout on unmount
   useEffect(() => {
@@ -253,12 +261,24 @@ export function RizzomaTopicsList({ onTopicSelect, selectedTopicId, isAuthed }: 
           <input
             type="text"
             placeholder="Search topics..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="search-query"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') setSearchTerm(searchInput.trim());
+              if (e.key === 'Escape') { setSearchInput(''); setSearchTerm(''); }
+            }}
+            className="search-query with-controls"
+            aria-label="Search"
           />
-          <div className="search-icon" />
+          {searchInput ? (
+            <button type="button" className="search-clear" aria-label="Clear search" title="Clear search"
+              onClick={() => { setSearchInput(''); setSearchTerm(''); }}>×</button>
+          ) : null}
+          <button type="button" className="search-help-toggle" aria-label="How to search" title="How to search"
+            data-testid="search-help-toggle" onClick={() => setShowSearchHelp((v) => !v)}>?</button>
+          <div className="search-icon" onClick={() => setSearchTerm(searchInput.trim())} />
         </div>
+        {showSearchHelp ? <SearchHelp onClose={() => setShowSearchHelp(false)} /> : null}
         <select
           className="topics-filter"
           data-testid="topics-filter"
@@ -279,7 +299,9 @@ export function RizzomaTopicsList({ onTopicSelect, selectedTopicId, isAuthed }: 
           reference shows in screenshots/rizzoma-live/feature/
           rizzoma-core-features/rizzoma-blips-nested.png. */}
       <div className="topics-container" ref={scrollContainerRef}>
-        {loading ? (
+        {searchTerm ? (
+          <SearchResults query={searchTerm} isAuthed={isAuthed} />
+        ) : loading ? (
           <div className="loading">Loading...</div>
         ) : topics.length === 0 ? (
           <div className="no-topics">No topics yet</div>
@@ -346,7 +368,7 @@ export function RizzomaTopicsList({ onTopicSelect, selectedTopicId, isAuthed }: 
             );
           })
         )}
-        {!loading && topics.length > 0 && hasMore && (
+        {!searchTerm && !loading && topics.length > 0 && hasMore && (
           <div ref={sentinelRef} className="topics-list-sentinel" aria-hidden="true">
             {loadingMore ? 'Loading more…' : ''}
           </div>

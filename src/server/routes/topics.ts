@@ -196,7 +196,6 @@ router.get('/', noStore, async (req, res): Promise<void> => {
   const offset = Math.max(parseInt(String((req.query as any).offset ?? '0'), 10) || 0, 0);
   const bookmark = String((req.query as any).bookmark || '').trim() || undefined;
   const myOnly = String((req.query as any).my ?? '0') === '1';
-  const q = String((req.query as any).q ?? '').trim().toLowerCase();
   const sortTopics = (list: TopicListItem[]) =>
     list
       .slice()
@@ -206,7 +205,6 @@ router.get('/', noStore, async (req, res): Promise<void> => {
         return bTime - aTime;
       });
 
-  const blipSnippets = new Map<string, string>();
   const respondWithUnread = async (
     list: TopicListItem[],
     more: boolean,
@@ -259,7 +257,7 @@ router.get('/', noStore, async (req, res): Promise<void> => {
       const authorAvatar = author?.avatar || '/s/img/user/anonim.png';
       return {
         ...topic,
-        snippet: (topic.id ? blipSnippets.get(topic.id) : undefined) ?? buildSnippet(topic.content),
+        snippet: buildSnippet(topic.content),
         authorName,
         authorAvatar,
         isFollowed: userId && topic.id ? followedTopics.has(topic.id) : undefined,
@@ -277,87 +275,28 @@ router.get('/', noStore, async (req, res): Promise<void> => {
     let topics: Array<{ id: string | undefined; title: string; createdAt: number; updatedAt?: number }> = [];
     let hasMore = false;
 
-    if (q) {
-      // Server-side search: use Mango regex on title/content + createdAt sort for stable paging
-      const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const qRe = `(?i).*${escapeRe(q)}.*`;
-      // The original Rizzoma search finds text inside ANY blip of a topic, not only the topic body. Collect the
-      // topics whose live blips match (bounded, best effort); the access filter in `selector` still applies to them.
-      let blipTopicIds: string[] = [];
-      try {
-        const blipHits = await find<{ waveId?: string; content?: string }>(
-          { type: 'blip', deleted: { $ne: true }, content: { $regex: qRe } },
-          { limit: 200 },
-        );
-        blipTopicIds = [...new Set((blipHits.docs || []).map((b) => String(b.waveId || '')).filter(Boolean))];
-        for (const hit of blipHits.docs || []) {
-          const wid = String(hit.waveId || '');
-          if (!wid || blipSnippets.has(wid)) continue;
-          const plain = String(hit.content || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-          const at = plain.toLowerCase().indexOf(q);
-          if (at >= 0) blipSnippets.set(wid, plain.slice(Math.max(0, at - 40), at + q.length + 80));
-        }
-      } catch { /* title/content search still works without blip hits */ }
-      const searchSelector: any = {
-        ...selector,
-        $or: [
-          { title: { $regex: qRe } },
-          { content: { $regex: qRe } },
-          ...(blipTopicIds.length ? [{ _id: { $in: blipTopicIds } }] : []),
-        ],
-      };
-      try {
-        const r = await find<Topic>(searchSelector, { limit: limit + 1, skip: offset, sort: [{ type: 'desc' }, { updatedAt: 'desc' }], use_index: 'idx_topic_updatedAt_desc', bookmark });
-        const window = r.docs || [];
-        topics = window.slice(0, limit).map((d) => ({
-          id: String(d._id ?? ''),
-          title: d.title,
-          content: d.content,
-          authorId: d.authorId,
-          createdAt: d.createdAt,
-          updatedAt: d.updatedAt,
-        }));
-        hasMore = window.length > limit;
-        await respondWithUnread(topics, hasMore, r.bookmark);
-        return;
-      } catch {
-        const r = await find<Topic>(searchSelector, { limit: limit + 1, skip: offset, bookmark });
-        const window = r.docs || [];
-        topics = window.slice(0, limit).map((d) => ({
-          id: String(d._id ?? ''),
-          title: d.title,
-          content: d.content,
-          authorId: d.authorId,
-          createdAt: d.createdAt,
-          updatedAt: d.updatedAt,
-        }));
-        hasMore = window.length > limit;
-        await respondWithUnread(topics, hasMore, r.bookmark);
-        return;
-      }
-    } else {
-      // No search term: efficient paging using skip/limit
-      let r: { docs: Topic[]; bookmark?: string };
-      try {
-        r = await find<Topic>(selector, { limit: limit + 1, skip: offset, sort: [{ type: 'desc' }, { updatedAt: 'desc' }], use_index: 'idx_topic_updatedAt_desc', bookmark });
-      } catch {
-        r = await find<Topic>(selector, { limit: limit + 1, skip: offset, bookmark });
-      }
-      const window = r.docs || [];
-      topics = window.slice(0, limit).map((d) => ({
-        id: String(d._id ?? ''),
-        title: d.title,
-        content: d.content,
-        authorId: d.authorId,
-        createdAt: d.createdAt,
-        updatedAt: d.updatedAt,
-      }));
-      hasMore = window.length > limit;
-      await respondWithUnread(topics, hasMore, r.bookmark);
-      return;
+    // Topic paging. Search lives in /api/search (blip-level, query language, meaning-based); the old
+    // case-insensitive regex search over raw HTML that stood here was removed on 29 Nov 2026.
+    let r: { docs: Topic[]; bookmark?: string };
+    try {
+      r = await find<Topic>(selector, { limit: limit + 1, skip: offset, sort: [{ type: 'desc' }, { updatedAt: 'desc' }], use_index: 'idx_topic_updatedAt_desc', bookmark });
+    } catch {
+      r = await find<Topic>(selector, { limit: limit + 1, skip: offset, bookmark });
     }
+    const window = r.docs || [];
+    topics = window.slice(0, limit).map((d) => ({
+      id: String(d._id ?? ''),
+      title: d.title,
+      content: d.content,
+      authorId: d.authorId,
+      createdAt: d.createdAt,
+      updatedAt: d.updatedAt,
+    }));
+    hasMore = window.length > limit;
+    await respondWithUnread(topics, hasMore, r.bookmark);
+    return;
 
-    if (topics.length === 0 && !myOnly && !q) {
+    if (topics.length === 0 && !myOnly) {
       const legacy = await view('waves_by_creation_date', 'get', { descending: true, limit });
       // Project legacy waves into a minimal topic-like shape so the client can render a list
       topics = legacy.rows.map((r) => ({ id: `legacy:${r.value}`, title: '(legacy) wave', createdAt: r.key }));

@@ -5,14 +5,14 @@ version: 1.0.0
 status: active
 owner: Stephan De Spiegeleire (SDS)
 last_verified: 2026-11-07
-source_branch: feat/blip-send-to
-source_commit: 5e361825
+source_branch: feat/hybrid-search
+source_commit: a3b07322
 generated: true
 ---
 
 # Scripts Catalog
 
-**¶1** □ GENERATED. 253 files in `scripts/`, 75 npm scripts, 10 project hooks in `.claude/hooks/`. Purpose text is each file's own header; `(no header comment...)` means none exists. See [gates and sweeps](../verification/gates-sweeps-and-deployment.md) and [legacy visual parity](../subsystems/legacy-visual-parity.md).
+**¶1** □ GENERATED. 256 files in `scripts/`, 75 npm scripts, 10 project hooks in `.claude/hooks/`. Purpose text is each file's own header; `(no header comment...)` means none exists. See [gates and sweeps](../verification/gates-sweeps-and-deployment.md) and [legacy visual parity](../subsystems/legacy-visual-parity.md).
 
 ## Structure (`Continuant` — `graph TD`)
 
@@ -115,7 +115,7 @@ graph LR
 | `cap:run:android` | `node node_modules/@capacitor/cli/bin/capacitor run android` |
 | `cap:run:ios` | `node node_modules/@capacitor/cli/bin/capacitor run ios` |
 
-## scripts/ (253)
+## scripts/ (256)
 
 | File | Lines | Header / first fact |
 |---|---:|---|
@@ -284,6 +284,8 @@ graph LR
 | `scripts/rizzoma_headful.py` | 115 | Headful Playwright helper to log into Rizzoma manually (e.g., Google SSO). |
 | `scripts/rizzoma_manual_chrome.bat` | — | — |
 | `scripts/rizzoma_sanity_sweep.mjs` | 323 | Rizzoma sanity sweep — analog of scripts ⁄ visual_sanity_analyze.mjs. |
+| `scripts/search/export-secret-patterns.ts` | 11 | Writes services/search ⁄ secret_patterns.json from src/shared ⁄ secretMasking.ts so the Python indexer masks |
+| `scripts/search/install-vps-search.sh` | 85 | Install or update the Rizzoma search services on the VPS. One-shot, run by a person. |
 | `scripts/shot_fractal_after.mjs` | 27 | — |
 | `scripts/shot_topic.mjs` | 14 | — |
 | `scripts/start-all.sh` | 105 | Colors for output |
@@ -319,7 +321,7 @@ graph LR
 | `scripts/tester-scenarios/cases/Q-native-guard.mjs` | 26 | Family Q: guard for the experimental native render path. ?render=native is an opt-in, unfinished port |
 | `scripts/tester-scenarios/cases/R-contract-perf.mjs` | 105 | Family R: repository and deployment contract rows plus the 500-blip performance smoke. One-shot regression |
 | `scripts/tester-scenarios/cases/S-server-contract.mjs` | 323 | Family S: the server contract as a signed-in colleague (and a second user, and a stranger) meets it: |
-| `scripts/tester-scenarios/cases/T-toolbar-shortcuts.mjs` | 163 | Family T: the rich-text toolbar (every button) and the documented keyboard shortcuts, each judged by |
+| `scripts/tester-scenarios/cases/T-toolbar-shortcuts.mjs` | 161 | Family T: the rich-text toolbar (every button) and the documented keyboard shortcuts, each judged by |
 | `scripts/tester-scenarios/cases/W-realtime-presence.mjs` | 62 | Family W: real-time collaboration seen from the other user's screen (presence, cursors, typing, live updates). |
 | `scripts/tester-scenarios/cases/X-gadgets-store.mjs` | 285 | Family X: gadgets, store, teams, publics. Every sandbox app must render AND respond. |
 | `scripts/tester-scenarios/cases/Y-untested.mjs` | 199 | Family Y: behaviours of original client modules that no earlier case exercised (SDS/coordinator 21 Nov: "untested, not product decisions"). |
@@ -332,6 +334,7 @@ graph LR
 | `scripts/tester-scenarios/ledger.mjs` | 155 | FEATURE LEDGER generator. Row sources: (A) the 240-row contract RIZZOMA_FEATURES_STATUS.md, (B) every gadget in the |
 | `scripts/tester-scenarios/lib.mjs` | 412 | Shared driver for the tester-scenarios suite. A "client" is one real browser context signed in as |
 | `scripts/tester-scenarios/list-rows.mjs` | 9 | — |
+| `scripts/tester-scenarios/live-green.mjs` | 110 | Live check of the follow-the-green read rule as the NON-OWNER Fractal Tester 2 (Tester 1 owns the scratch topic). |
 | `scripts/tester-scenarios/live-sweep.mjs` | 35 | Delete the suite's scratch topics ("ZZ SCRATCH suite ...") that the two live test accounts own on production, then prove with a |
 | `scripts/tester-scenarios/live-three.mjs` | 171 | Live check of three shipped fixes as the non-owner account Fractal Tester 2 (and Fractal Tester 1 as the topic owner for |
 | `scripts/tester-scenarios/mail-sink.mjs` | 26 | Capturing SMTP sink for tests: every message is written to <dir>/<n>.eml and delivered nowhere. Point SMTP_HOST/SMTP_PORT of the app under test at it. |
