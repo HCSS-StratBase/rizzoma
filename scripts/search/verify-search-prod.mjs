@@ -25,14 +25,17 @@ const T1 = { email: vars.RIZZOMA_MODERN_FRACTAL1_USER, password: vars.RIZZOMA_MO
 const T2 = { email: vars.RIZZOMA_MODERN_FRACTAL2_USER, password: vars.RIZZOMA_MODERN_FRACTAL2_PASSWORD, name: 'Fractal Tester 2' };
 if (!T1.email || !T2.email) throw new Error('test account credentials missing');
 
-const PRIVATE_WORD = `zqprivatebudget${RUN}`;
+// the unique words must not share the run id with the fixture title, or the re-ranker rightly links them
+const UNIQ = () => Math.random().toString(36).slice(2, 10);
+const PRIVATE_WORD = `zqprivate${UNIQ()}`;
+const PASSWORD_WORD = `hunter${UNIQ()}`;
 const FIXTURE = [
   'Законопроєкт про мобілізацію обговорювали у Верховній Раді: депутати сперечалися про строки служби.',
   'Земельная реформа вызвала споры: фермеры требуют отсрочки продажи земли.',
   'Satellite images show the depot was allegedly <span style="font-weight: bold;">struck</span> twice by drones last night.',
   'The drone attack on the refinery came after a long pause.',
   'Integrum scraping works through the browser session, not through the login form.',
-  `Test login for the dashboard: password: hunter22test${RUN}`,
+  `Test login for the dashboard: password: ${PASSWORD_WORD}`,
 ];
 const QUERIES = [
   { id: 'phrase', q: '"allegedly struck"', expect: 'allegedly' },
@@ -41,8 +44,8 @@ const QUERIES = [
   { id: 'ukrainian-morphology', q: 'мобілізація', expect: 'мобілізацію' },
   { id: 'english-to-ukrainian', q: 'draft law on mobilisation', expect: 'мобілізацію' },
   { id: 'english-to-russian', q: 'land reform', expect: 'Земельная' },
-  { id: 'no-access-negative', q: PRIVATE_WORD, expectNone: true },
-  { id: 'masked-password', q: `hunter22test${RUN}`, expectNone: true },
+  { id: 'no-access-negative', q: PRIVATE_WORD, expectNone: true, mustNotContain: PRIVATE_WORD, mustNotTopic: 'private' },
+  { id: 'masked-password', q: PASSWORD_WORD, expectNone: true, mustNotContain: PASSWORD_WORD },
 ];
 const VIEWS = [
   { name: '1366', viewport: { width: 1366, height: 900 } },
@@ -133,7 +136,10 @@ try {
       report.queries.push({
         view: view.name, id: q.id, query: hidden ? '(unique word)' : q.q, png, searchBoxVisible: visible,
         status: res.status, mode: res.json?.mode, results: results.length, wordMatches: res.json?.wordMatches,
-        foundExpected: found, ok: q.expectNone ? results.length === 0 : found === true,
+        foundExpected: found,
+        // the hard requirement: the private topic and the password never reach the searcher; zero results is the ideal
+        leak: q.mustNotContain ? results.some((r) => String(r.snippetHtml).includes(q.mustNotContain) || r.waveId === report.private_topic) : null,
+        ok: q.expectNone ? results.length === 0 : found === true,
         top: results.slice(0, 3).map((r) => ({ topic: r.topicTitle, by: r.matchedBy, snippet: String(r.snippetHtml).replace(/<[^>]+>/g, '').slice(0, 90) })),
         timings: res.json?.timings, clientMs: res.ms,
       });

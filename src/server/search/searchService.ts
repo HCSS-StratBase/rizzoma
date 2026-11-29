@@ -34,6 +34,14 @@ const ML_TIMEOUT_MS = Number(process.env['SEARCH_ML_TIMEOUT_MS'] || 2500);
  * best-match logits 6.1-8.8, nonsense -6.4 to 0.8). Logit 0 = probability 0.5.
  */
 const MEANING_MIN_RERANK = Number(process.env['SEARCH_MEANING_MIN_RERANK'] ?? 0);
+/**
+ * The multilingual re-ranker is weak across languages: "draft law on mobilisation" against the Ukrainian
+ * "Законопроєкт про мобілізацію ..." scores logit -1.78 although the vector cosine is 0.525 (production, 29 Nov 2026),
+ * while gibberish queries score -4 to -8.5. So a meaning-only blip is also kept when the re-ranker is only mildly
+ * negative AND the vector agrees strongly.
+ */
+const MEANING_SOFT_RERANK = Number(process.env['SEARCH_MEANING_SOFT_RERANK'] ?? -2.5);
+const MEANING_SOFT_COSINE = Number(process.env['SEARCH_MEANING_SOFT_COSINE'] ?? 0.5);
 
 export type SearchResult = {
   waveId: string;
@@ -316,6 +324,7 @@ export async function runSearch(args: {
     const hitById = new Map<string, Hit>();
     const inKw = new Set(kwHits.map((h) => h._id));
     const inSem = new Set(semHits.map((h) => h._id));
+    const semScore = new Map(semHits.map((h) => [h._id, Number(h._score)] as const));
     kwHits.forEach((h, i) => { score.set(h._id, (score.get(h._id) || 0) + 1 / (RRF_K + i + 1)); hitById.set(h._id, h); });
     semHits.forEach((h, i) => {
       score.set(h._id, (score.get(h._id) || 0) + 1 / (RRF_K + i + 1));
@@ -334,7 +343,10 @@ export async function runSearch(args: {
         const rr = await ml('/rerank', { query: parsed.plainText, docs });
         timings['rerank_ms'] = Date.now() - tr;
         const scored = top.map((id, i) => ({ id, s: Number(rr.scores?.[i] ?? -Infinity) }));
-        verifiedMeaning = new Set(scored.filter((x) => x.s >= MEANING_MIN_RERANK).map((x) => x.id));
+        const cosine = (id: string) => (semScore.has(id) ? 2 * semScore.get(id)! - 1 : -1); // cosinesimil score = (1 + cos) / 2
+        verifiedMeaning = new Set(scored
+          .filter((x) => x.s >= MEANING_MIN_RERANK || (x.s >= MEANING_SOFT_RERANK && cosine(x.id) >= MEANING_SOFT_COSINE))
+          .map((x) => x.id));
         const order = scored.sort((a, b) => b.s - a.s).map((x) => x.id);
         fused = [...order, ...fused.slice(RERANK_TOP)];
       } catch {
