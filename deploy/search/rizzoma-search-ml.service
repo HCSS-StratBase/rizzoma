@@ -1,0 +1,21 @@
+[Unit]
+Description=Rizzoma search: embedding and re-ranking service (CPU, 127.0.0.1:8791)
+After=network.target
+
+[Service]
+Type=simple
+User=rizzoma
+Group=rizzoma
+WorkingDirectory=/srv/rizzoma-search/app
+Environment=HF_HOME=/srv/rizzoma-search/hf
+Environment=SEARCH_ML_THREADS=4
+Environment=SEARCH_ML_PORT=8791
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/srv/rizzoma-search/venv/bin/python /srv/rizzoma-search/app/ml_server.py
+Restart=always
+RestartSec=10
+Nice=5
+MemoryMax=6G
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+[Unit]
+Description=Rizzoma search: health check and bounded restart of the indexer and embedding service
+
+[Service]
+Type=oneshot
+Environment=SEARCH_STATE_DIR=/var/lib/rizzoma-search
+Environment=SEARCH_OS_URL=http://127.0.0.1:9201
+Environment=SEARCH_ML_URL=http://127.0.0.1:8791
+ExecStart=/srv/rizzoma-search/venv/bin/python /srv/rizzoma-search/app/watchdog.py
