@@ -126,3 +126,39 @@ class TestValidationAtScale(unittest.TestCase):
         self.assertEqual(st["validation"]["missing_left"], 1201 - 300)  # the rest is reported, not dropped
         self.assertFalse(st["validation"]["ok"])
         self.assertGreaterEqual(len([x for x in saved if x]), 6)      # heartbeat during the scan and the repair
+
+
+class TestBatchedEmbedding(unittest.TestCase):
+    """A batch of blips is embedded together: one embedding call per 32 passages, not one per blip."""
+
+    def test_one_call_for_many_docs(self):
+        calls = []
+        orig = (indexer.embed, indexer.passages_for, indexer.os_)
+        try:
+            indexer.embed = lambda ps: (calls.append(len(ps)), [[float(i)] for i in range(len(ps))])[1]
+            indexer.passages_for = lambda t, p, x: [x]
+            bulk = []
+            indexer.os_ = lambda m, p, body=None, **k: (bulk.append(body), {"errors": False})[1]
+            docs = [{"_id": "b%d" % i, "topic_title": "T", "path": "", "text": "t%d" % i} for i in range(20)]
+            n = indexer.index_docs(docs, {})
+        finally:
+            indexer.embed, indexer.passages_for, indexer.os_ = orig
+        self.assertEqual(n, 20)
+        self.assertEqual(calls, [20])                       # one call carrying all 20 passages
+        lines = bulk[0].strip().split("\n")
+        self.assertEqual(len(lines), 40)
+        self.assertIn('"vec": [19.0]', lines[-1])          # each document gets its own vectors back
+
+    def test_embedding_down_marks_pending(self):
+        orig = (indexer.embed, indexer.passages_for, indexer.os_)
+        try:
+            def boom(ps):
+                raise OSError("down")
+            indexer.embed = boom
+            indexer.passages_for = lambda t, p, x: [x]
+            bulk = []
+            indexer.os_ = lambda m, p, body=None, **k: (bulk.append(body), {"errors": False})[1]
+            indexer.index_docs([{"_id": "b1", "topic_title": "T", "path": "", "text": "x"}], {})
+        finally:
+            indexer.embed, indexer.passages_for, indexer.os_ = orig
+        self.assertIn('"embed_pending": true', bulk[0])
