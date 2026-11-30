@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest';
+import { importParsedTopic, parseBackupHtml, type ImportDeps } from '../server/lib/backupImport';
+import { alignJsonToParsed, flattenBackupJson, refreshTopic, type RefreshDeps } from '../server/lib/backupRefresh';
+
+// A reply tree: [id, author, 'YYYY-M-D H:MM AM', text, children[]]; children hang on the reply's single bullet.
+type R = { id: string; who: string; ts: string; text: string; kids?: R[] };
+const TID = 'abcdefabcdefabcdefabcdefabcdef12';
+const hReply = (r: R): string => `<div class="export-reply"><div class="export-reply-info"><a href="mailto:${r.who}" title="${r.who}" class="export-reply-author "></a><span class="export-reply-timestamp" title="${r.ts}">x</span></div>`
+  + `<ul class="export-list"><li class="export-list-item"><span class="export-text">${r.text}</span>`
+  + (r.kids?.length ? `<span class="export-thread-control"></span><div class="export-thread">${r.kids.map(hReply).join('')}</div>` : '')
+  + `</li></ul></div>`;
+const html = (root: R[]) => `<html><body><div class="export-content"><div class="export-header"><h1>Refresh fixture</h1><a href="https://rizzoma.com/topic/${TID}/">o</a></div>`
+  + `<div class="export-thread">${root.map(hReply).join('')}</div></div></body></html>`;
+// JSON: same tree, UTC times one hour behind the HTML wall clock (winter time)
+const toUtc = (ts: string) => {
+  const m = /^(\d+)-(\d+)-(\d+) (\d+):(\d+) (AM|PM)$/.exec(ts)!;
+  let h = Number(m[4]); if (m[6] === 'PM' && h !== 12) h += 12; if (m[6] === 'AM' && h === 12) h = 0;
+  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), h, Number(m[5])) - 3_600_000).toISOString();
+};
+const jReply = (r: R): any => ({ type: 'blip', id: r.id, timestamp: toUtc(r.ts), author: { email: r.who }, nodes: r.kids?.length ? [{ type: 'thread', nodes: r.kids.map(jReply) }] : [] });
+const json = (root: R[]) => ({ type: 'topic', nodes: [{ type: 'thread', nodes: root.map(jReply) }] });
+
+const SDS = { _id: 'user:sds', type: 'user', email: 'sds@x.org' };
+const LIL = { _id: 'user:lil', type: 'user', email: 'lil@x.org' };
+const users: Record<string, any> = { 'sds@x.org': SDS, 'lil@x.org': LIL };
+
+const v1: R[] = [
+  { id: 'o_root', who: 'sds@x.org', ts: '2026-11-10 9:00 AM', text: 'Progress', kids: [
+    { id: 'o_a', who: 'lil@x.org', ts: '2026-11-11 10:00 AM', text: 'entry A' },
+    { id: 'o_b', who: 'sds@x.org', ts: '2026-11-12 11:00 AM', text: 'entry B' },
+  ] },
+  { id: 'o_c', who: 'lil@x.org', ts: '2026-11-13 12:30 PM', text: 'late reply C' },
+];
+// v2: a new entry above A (newest first, as in Progress), B's text changed upstream
+const v2: R[] = [
+  { ...v1[0]!, kids: [
+    { id: 'o_new', who: 'sds@x.org', ts: '2026-11-30 2:30 AM', text: 'entry NEW' },
+    v1[0]!.kids![0]!,
+    { ...v1[0]!.kids![1]!, text: 'entry B, corrected upstream' },
+  ] },
+  v1[1]!,
+];
+
+function world() {
+  const store = new Map<string, any>();
+  let rev = 1;
+  const put = (d: any) => { if (d._deleted) { store.delete(d._id); return; } store.set(d._id, { ...d, _rev: `${rev++}-x` }); };
+  const importDeps: ImportDeps = {
+    getDoc: async (id) => (store.has(id) ? structuredClone(store.get(id)) : null),
+    insertDoc: async (d) => put(d), updateDoc: async (d) => put(d),
+    findUserByEmail: async (e) => users[e] || null,
+  };
+  let writes = 0;
+  const deps: RefreshDeps = {
+    loadWave: async (t) => ({
+      topic: store.get(t) ? structuredClone(store.get(t)) : null,
+      blips: [...store.values()].filter((d) => d.type === 'blip' && d.waveId === t).map((d) => structuredClone(d)),
+      participants: [...store.values()].filter((d) => d.type === 'participant' && d.waveId === t).map((d) => structuredClone(d)),
+    }),
+    readMarkersFor: async (t, ids) => [...store.values()].filter((d) => d.type === 'read' && d.waveId === t && ids.includes(d.blipId)),
+    bulkWrite: async (docs) => { writes += docs.length; docs.forEach(put); },
+    findUserByEmail: async (e) => users[e] || null,
+  };
+  return { store, importDeps, deps, writes: () => writes };
+}
+const extra = [{ email: 'sds@x.org', role: 'editor' as const }];
+const blipByText = (store: Map<string, any>, t: string) => [...store.values()].find((d) => d.type === 'blip' && String(d.content).includes(t));
+const marker = (store: Map<string, any>, user: string, blipId: string) => store.has(`read:user:${user}:wave:${TID}:blip:${blipId}`);
+
+async function imported() {
+  const w = world();
+  await importParsedTopic(parseBackupHtml(html(v1)), w.importDeps, { accountsOnly: true, markRead: true, extraParticipants: extra });
+  return w;
+}
+
+describe('nightly refresh of imported topics', () => {
+  it('aligns the JSON ids with the HTML replies across the wall-clock offset, and refuses a mismatch', () => {
+    const parsed = parseBackupHtml(html(v1));
+    const ok = alignJsonToParsed(parsed, flattenBackupJson(json(v1)));
+    expect(ok).toEqual({ ok: true, rootId: 'o_root', plannedIds: ['o_a', 'o_b', 'o_c'] });
+    const fewer = flattenBackupJson(json(v1)).slice(0, 3);
+    expect(alignJsonToParsed(parsed, fewer).ok).toBe(false);
+    const shifted = flattenBackupJson(json(v1)).map((s, i) => (i === 2 ? { ...s, ts: s.ts! + 17 * 60_000 } : s));
+    expect(alignJsonToParsed(parsed, shifted).ok).toBe(false);
+  });
+
+  it('first run records a baseline without writing anything', async () => {
+    const w = await imported();
+    const before = JSON.stringify([...w.store.entries()]);
+    const r = await refreshTopic({ topicId: TID, parsed: parseBackupHtml(html(v1)), seq: flattenBackupJson(json(v1)), snapshotMtime: 1, state: null, deps: w.deps, extraParticipants: extra });
+    expect(r.status).toBe('baseline');
+    expect(r.state!.map).toEqual({ o_a: `${TID}:bi0`, o_b: `${TID}:bi1`, o_c: `${TID}:bi2` });
+    expect(w.writes()).toBe(0);
+    expect(JSON.stringify([...w.store.entries()])).toBe(before);
+  });
+
+  it('adds a new reply unread under its own id, keeps later ids, and makes a changed reply unread again', async () => {
+    const w = await imported();
+    const base = await refreshTopic({ topicId: TID, parsed: parseBackupHtml(html(v1)), seq: flattenBackupJson(json(v1)), snapshotMtime: 1, state: null, deps: w.deps, extraParticipants: extra });
+    const r = await refreshTopic({ topicId: TID, parsed: parseBackupHtml(html(v2)), seq: flattenBackupJson(json(v2)), snapshotMtime: 2, state: base.state!, deps: w.deps, extraParticipants: extra });
+    expect(r.status).toBe('refreshed');
+    expect(r.newBlips).toBe(1); expect(r.changedBlips).toBe(1);
+    const nu = blipByText(w.store, 'entry NEW');
+    expect(nu._id).toBe(`${TID}:ob:o_new`);
+    expect(blipByText(w.store, 'entry A')._id).toBe(`${TID}:bi0`);          // not shifted by the insert above it
+    expect(blipByText(w.store, 'late reply C')._id).toBe(`${TID}:bi2`);
+    expect(marker(w.store, 'user:sds', nu._id)).toBe(false);                   // new: unread
+    expect(marker(w.store, 'user:sds', `${TID}:bi1`)).toBe(false);             // changed upstream: unread again
+    expect(marker(w.store, 'user:sds', `${TID}:bi0`)).toBe(true);              // untouched: still read
+    expect(marker(w.store, 'user:lil', `${TID}:bi2`)).toBe(true);
+    expect(String(w.store.get(TID).content)).toContain(`data-blip-thread="${TID}:ob:o_new"`);
+    // a second run on the same backup is a no-op
+    const again = await refreshTopic({ topicId: TID, parsed: parseBackupHtml(html(v2)), seq: flattenBackupJson(json(v2)), snapshotMtime: 2, state: r.state!, deps: w.deps, extraParticipants: extra });
+    expect(again.status).toBe('unchanged');
+  });
+
+  it('skips a topic edited in this app and writes nothing', async () => {
+    const w = await imported();
+    const base = await refreshTopic({ topicId: TID, parsed: parseBackupHtml(html(v1)), seq: flattenBackupJson(json(v1)), snapshotMtime: 1, state: null, deps: w.deps, extraParticipants: extra });
+    const a = w.store.get(`${TID}:bi0`); w.store.set(a._id, { ...a, content: a.content.replace('entry A', 'entry A, edited here') });
+    const n = w.writes();
+    const r = await refreshTopic({ topicId: TID, parsed: parseBackupHtml(html(v2)), seq: flattenBackupJson(json(v2)), snapshotMtime: 2, state: base.state!, deps: w.deps, extraParticipants: extra });
+    expect(r.status).toBe('skipped-local-edits');
+    expect(r.localEdits![0]).toContain(`${TID}:bi0`);
+    expect(w.writes()).toBe(n);
+    expect(blipByText(w.store, 'entry A, edited here')).toBeTruthy();
+  });
+
+  it('skips a topic where a blip was added in this app', async () => {
+    const w = await imported();
+    const base = await refreshTopic({ topicId: TID, parsed: parseBackupHtml(html(v1)), seq: flattenBackupJson(json(v1)), snapshotMtime: 1, state: null, deps: w.deps, extraParticipants: extra });
+    w.store.set(`${TID}:local1`, { _id: `${TID}:local1`, type: 'blip', waveId: TID, content: '<p>new here</p>' });
+    const r = await refreshTopic({ topicId: TID, parsed: parseBackupHtml(html(v2)), seq: flattenBackupJson(json(v2)), snapshotMtime: 2, state: base.state!, deps: w.deps, extraParticipants: extra });
+    expect(r.status).toBe('skipped-local-edits');
+  });
+
+  it('refuses when a reply of the last run is gone from the backup (a shrink)', async () => {
+    const w = await imported();
+    const base = await refreshTopic({ topicId: TID, parsed: parseBackupHtml(html(v1)), seq: flattenBackupJson(json(v1)), snapshotMtime: 1, state: null, deps: w.deps, extraParticipants: extra });
+    const shrunk: R[] = [{ ...v1[0]!, kids: [v1[0]!.kids![0]!] }, v1[1]!];
+    const n = w.writes();
+    const r = await refreshTopic({ topicId: TID, parsed: parseBackupHtml(html(shrunk)), seq: flattenBackupJson(json(shrunk)), snapshotMtime: 2, state: base.state!, deps: w.deps, extraParticipants: extra });
+    expect(r.status).toBe('refused');
+    expect(r.reason).toContain('gone from the backup');
+    expect(w.writes()).toBe(n);
+  });
+
+  it('refuses a baseline that does not match the app, and a dry run writes nothing', async () => {
+    const w = await imported();
+    const r = await refreshTopic({ topicId: TID, parsed: parseBackupHtml(html(v2)), seq: flattenBackupJson(json(v2)), snapshotMtime: 1, state: null, deps: w.deps, extraParticipants: extra });
+    expect(r.status).toBe('refused');
+    expect(r.state).toBeUndefined();
+    const base = await refreshTopic({ topicId: TID, parsed: parseBackupHtml(html(v1)), seq: flattenBackupJson(json(v1)), snapshotMtime: 1, state: null, deps: w.deps, extraParticipants: extra });
+    const n = w.writes();
+    const dry = await refreshTopic({ topicId: TID, parsed: parseBackupHtml(html(v2)), seq: flattenBackupJson(json(v2)), snapshotMtime: 2, state: base.state!, deps: w.deps, extraParticipants: extra, dry: true });
+    expect(dry).toMatchObject({ status: 'refreshed', newBlips: 1, changedBlips: 1 });
+    expect(dry.state).toBeUndefined();
+    expect(w.writes()).toBe(n);
+  });
+});

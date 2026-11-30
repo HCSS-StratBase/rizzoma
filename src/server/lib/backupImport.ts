@@ -186,6 +186,8 @@ export type ImportOptions = {
   /** Mark every imported blip as read for the topic's participants (the export holds no read state), so an import
    *  does not flood people with green markers for history they had already read in the original. */
   markRead?: boolean;
+  /** Id of the k-th planned blip (depth-first, root reply excluded); default `<topicId>:bi<k>`. */
+  idFor?: (k: number) => string;
   dryRun?: boolean;
   now?: number;
 };
@@ -203,12 +205,15 @@ export type ImportReport = {
 export const canonicalUserIdForEmail = (email: string) => `user:email:${createHash('sha256').update(email.trim().toLowerCase(), 'utf8').digest('hex')}`;
 const normEmail = (e: string) => e.trim().toLowerCase();
 
-/** Deterministic ids in depth-first order, so a second run addresses the same documents. */
-export function planBlips(topicId: string, parsed: ParsedTopic) {
+/** Deterministic ids in depth-first order, so a second run addresses the same documents. `idFor(k)` overrides the
+ *  id of the k-th planned blip (the nightly refresh keeps existing ids by the original blip id and gives new replies
+ *  an id of their own, so a reply inserted in the middle does not shift every later id). */
+export function planBlips(topicId: string, parsed: ParsedTopic, idFor?: (k: number) => string) {
   type Planned = { id: string; parentId: string | null; reply: ParsedReply; childIds: string[][] };
   const planned: Planned[] = []; let n = 0;
   const visit = (reply: ParsedReply, parentId: string | null): string => {
-    const id = `${topicId}:bi${n++}`;
+    const k = n++;
+    const id = idFor ? idFor(k) : `${topicId}:bi${k}`;
     const p: Planned = { id, parentId, reply, childIds: [] };
     planned.push(p);
     reply.threads.forEach((thread, ti) => { p.childIds[ti] = thread.map((r) => visit(r, id)); });
@@ -289,7 +294,7 @@ export async function importParsedTopic(parsed: ParsedTopic, deps: ImportDeps, o
   const uid = (a: ReplyAuthor) => userIds.get(keyOf(a))!;
   const firstTs = times.length ? Math.min(...times) : now; const lastTs = times.length ? Math.max(...times) : now;
 
-  const { planned, rootChildIds } = planBlips(topicId, parsed);
+  const { planned, rootChildIds } = planBlips(topicId, parsed, opts.idFor);
   report.blips.planned = planned.length;
   const rootReply = parsed.replies[0];
   const topicAuthorId = rootReply ? uid(rootReply.author) : await resolveUser({ email: '', name: 'Unknown author', avatar: '' });

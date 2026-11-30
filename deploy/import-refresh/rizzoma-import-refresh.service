@@ -1,0 +1,12 @@
+[Unit]
+Description=Rizzoma: nightly refresh of the imported RuBase topics from the original rizzoma.com backup (state in /var/lib/rizzoma-refresh)
+After=network-online.target rizzoma@green.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/rizzoma/lanes/green
+EnvironmentFile=/etc/rizzoma/production.env
+ExecStart=/usr/bin/env node scripts/refresh-rizzoma-imports.mjs --state-dir /var/lib/rizzoma-refresh
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=4h

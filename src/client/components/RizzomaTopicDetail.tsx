@@ -63,6 +63,8 @@ import {
   type LocalWrites,
 } from '../lib/topicLoadReconcile';
 import { contributorsForAuthor } from '../lib/blipContributors';
+import { glueThreadMarkersHtml } from '../lib/threadMarkerGlue';
+
 
 // Global state to track loading per topic to prevent infinite loops
 // Uses window property to persist across Vite HMR reloads
@@ -2302,7 +2304,7 @@ function RizzomaTopicDetailState({
                     style={{ cursor: isAuthed ? 'pointer' : undefined }}
                   >
                     {topicContentHtmlBase ? (
-                      <div dangerouslySetInnerHTML={{ __html: topicContentHtmlBase }} />
+                      <div dangerouslySetInnerHTML={{ __html: glueThreadMarkersHtml(topicContentHtmlBase) }} />
                     ) : (
                       <h1 className="topic-title">{topic.title || 'Untitled'}</h1>
                     )}

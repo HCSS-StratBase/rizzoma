@@ -19,6 +19,7 @@
  */
 
 import { BlipThread } from './blip-thread';
+import { glueThreadMarker } from '../lib/threadMarkerGlue';
 import {
   ContentArray,
   ContentElement,
@@ -191,6 +192,7 @@ export const renderContent = (
         placeholder.textContent = '[+]';
         if (currentLine) {
           currentLine.appendChild(placeholder);
+          glueThreadMarker(placeholder);
         } else {
           container.appendChild(placeholder);
         }
@@ -211,6 +213,8 @@ export const renderContent = (
         currentLine = p;
       }
       currentLine.appendChild(thread.getContainer());
+      // keep the [+] on the line of the word before it (see lib/threadMarkerGlue.ts)
+      glueThreadMarker(thread.getContainer());
       continue;
     }
 
