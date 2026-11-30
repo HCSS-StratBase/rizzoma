@@ -179,6 +179,10 @@ export type ImportOptions = {
   titlePrefix?: string;         // e.g. 'ZZ SCRATCH ' for a trial run
   offsetMinutes?: number;       // zone of the export's clock (parse time), default UTC: the export does not say
   extraParticipants?: Array<{ email: string; role: 'viewer' | 'commenter' | 'editor' }>;
+  /** Only people who already have an account in this app become participants, and no placeholder user is written:
+   *  an author without an account keeps the name on the blip and the canonical id (so a later sign-in with that
+   *  e-mail owns the blips), but gains no access to the topic. Used for bulk imports of real topics. */
+  accountsOnly?: boolean;
   dryRun?: boolean;
   now?: number;
 };
@@ -186,7 +190,8 @@ export type ImportReport = {
   topicId: string; title: string; dryRun: boolean;
   blips: { planned: number; created: number; updated: number; unchanged: number };
   topic: 'created' | 'updated' | 'unchanged' | 'dry-run';
-  users: { matched: Array<{ email: string; id: string }>; placeholders: Array<{ email: string; name: string; id: string }> };
+  users: { matched: Array<{ email: string; id: string }>; placeholders: Array<{ email: string; name: string; id: string }>; withoutAccount: Array<{ email: string; name: string; id: string }> };
+  participants: Array<{ email: string; role: string }>;
   files: { stored: number; missingInBackup: number; list: ImportedFile[] };
   stats: ParseStats; parsedTimes: { with: number; without: number };
 };
@@ -230,7 +235,7 @@ export async function importParsedTopic(parsed: ParsedTopic, deps: ImportDeps, o
   const dry = !!opts.dryRun;
   const report: ImportReport = {
     topicId, title, dryRun: dry, blips: { planned: 0, created: 0, updated: 0, unchanged: 0 }, topic: 'dry-run',
-    users: { matched: [], placeholders: [] }, files: { stored: 0, missingInBackup: 0, list: [] }, stats: parsed.stats, parsedTimes: { with: 0, without: 0 },
+    users: { matched: [], placeholders: [], withoutAccount: [] }, participants: [], files: { stored: 0, missingInBackup: 0, list: [] }, stats: parsed.stats, parsedTimes: { with: 0, without: 0 },
   };
 
   const upsert = async (doc: any): Promise<'created' | 'updated' | 'unchanged'> => {
@@ -253,6 +258,7 @@ export async function importParsedTopic(parsed: ParsedTopic, deps: ImportDeps, o
     const found = email ? await deps.findUserByEmail(email) : null;
     if (found?._id) { userIds.set(key, found._id); report.users.matched.push({ email, id: found._id }); return found._id; }
     const id = email ? canonicalUserIdForEmail(email) : `user:import:${createHash('sha256').update(a.name).digest('hex')}`;
+    if (opts.accountsOnly) { userIds.set(key, id); report.users.withoutAccount.push({ email, name: a.name, id }); return id; }
     if (!(await deps.getDoc(id)) && !dry) {
       await deps.insertDoc({
         _id: id, type: 'user', email, name: a.name, ...(a.avatar ? { avatar: a.avatar } : {}),
@@ -325,12 +331,18 @@ export async function importParsedTopic(parsed: ParsedTopic, deps: ImportDeps, o
   });
   report.topic = dry ? 'dry-run' : t;
   const roles = new Map<string, { email: string; role: 'owner' | 'editor' | 'commenter' | 'viewer'; at: number }>();
-  for (const a of authorsAll) { const id = uid(a); if (!roles.has(id)) roles.set(id, { email: normEmail(a.email), role: id === topicAuthorId ? 'owner' : 'editor', at: firstTs }); }
+  const hasAccount = new Set(report.users.matched.map((m) => m.id));
+  for (const a of authorsAll) {
+    const id = uid(a);
+    if (opts.accountsOnly && !hasAccount.has(id)) continue;     // no access for people without an account here
+    if (!roles.has(id)) roles.set(id, { email: normEmail(a.email), role: id === topicAuthorId ? 'owner' : 'editor', at: firstTs });
+  }
   for (const x of opts.extraParticipants || []) {
     const u = await deps.findUserByEmail(normEmail(x.email));
     if (u?._id && !roles.has(u._id)) roles.set(u._id, { email: normEmail(x.email), role: x.role, at: now });
   }
   for (const [userId, r] of roles) {
+    report.participants.push({ email: r.email, role: r.role });
     await upsert({ _id: `participant:wave:${topicId}:user:${userId}`, type: 'participant', waveId: topicId, userId, email: r.email, role: r.role, invitedAt: r.at, acceptedAt: r.at, status: 'accepted' });
   }
   return report;

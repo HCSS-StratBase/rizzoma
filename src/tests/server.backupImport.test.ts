@@ -115,6 +115,23 @@ describe('backup import: writing', () => {
     expect(changed.blips.updated).toBe(1);
   });
 
+  it('accounts-only: no placeholder users, only people with an account become participants, names stay on the blips', async () => {
+    const { store, deps } = memoryDeps({ 'owner@x.org': { _id: 'user:real-owner', email: 'owner@x.org' } });
+    const report = await importParsedTopic(parseBackupHtml(FIXTURE), deps, { accountsOnly: true, extraParticipants: [{ email: 'owner@x.org', role: 'editor' }], now: 5 });
+    const wave = ID;
+    expect(report.users.placeholders).toEqual([]);
+    expect(report.users.withoutAccount.map((p) => p.email).sort()).toEqual(['noone@x.org', 'reader@x.org']);
+    // no user document was written for the people without an account
+    expect([...store.values()].filter((d: any) => d.type === 'user' && d.placeholder)).toEqual([]);
+    // participants: only the existing account
+    const parts = [...store.values()].filter((d: any) => d.type === 'participant' && d.waveId === wave);
+    expect(parts.map((d: any) => d.userId)).toEqual(['user:real-owner']);
+    expect(report.participants).toEqual([{ email: 'owner@x.org', role: 'owner' }]);
+    expect(store.get(wave)).toMatchObject({ shareLevel: 'private' });
+    // the blip keeps its author's name and the canonical id
+    expect(store.get(`${wave}:bi0`)).toMatchObject({ authorName: 'Rita Reader', authorId: canonicalUserIdForEmail('reader@x.org') });
+  });
+
   it('a dry run writes nothing', async () => {
     const { store, stored, deps } = memoryDeps();
     const r = await importParsedTopic(parseBackupHtml(FIXTURE), deps, { dryRun: true });
