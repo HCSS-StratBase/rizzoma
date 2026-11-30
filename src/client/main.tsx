@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client';
+import { withLayoutParam } from './lib/layoutUrl';
 import { useEffect, useState } from 'react';
 import { api, ensureCsrf } from './lib/api';
 import { AuthPanel } from './components/AuthPanel';
@@ -104,16 +105,12 @@ if (new URLSearchParams(window.location.search).get('layout') === 'rizzoma') {
   const originalReplaceState = history.replaceState.bind(history);
 
   history.pushState = function (...args) {
-    if (args[2] && typeof args[2] === 'string' && !args[2].includes('?')) {
-      args[2] += '?layout=rizzoma';
-    }
+    args[2] = withLayoutParam(args[2]) as any;
     return originalPushState(...args);
   };
 
   history.replaceState = function (...args) {
-    if (args[2] && typeof args[2] === 'string' && !args[2].includes('?')) {
-      args[2] += '?layout=rizzoma';
-    }
+    args[2] = withLayoutParam(args[2]) as any;
     return originalReplaceState(...args);
   };
 }

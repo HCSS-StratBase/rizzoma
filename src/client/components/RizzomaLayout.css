@@ -484,3 +484,26 @@
     background: rgba(255, 255, 255, 0.08);
   }
 }
+
+/* Phone, topic open (30 Nov 2026): the floating controls covered the text. The account bubble belongs to the topic
+   list, not over a topic; Text view / Mind map shrink to small round icons; the topic can scroll past them. */
+@media (max-width: 768px) {
+  .mobile-layout.mobile-view-content ~ .mobile-shell-auth-dock,
+  .mobile-layout.mobile-view-content .mobile-shell-auth-dock {
+    display: none !important;
+  }
+  .mobile-layout.mobile-view-content .right-tools-panel > .view-toggle .view-btn {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+    border-radius: 20px;
+    padding: 0;
+  }
+  .mobile-layout.mobile-view-content .right-tools-panel > .view-toggle .view-btn .view-label {
+    display: none;
+  }
+  .mobile-layout.mobile-view-content .rizzoma-topic-detail {
+    padding-bottom: 96px;
+  }
+}

@@ -260,15 +260,24 @@ function RizzomaLayoutState({ isAuthed, user }: RizzomaLayoutProps) {
   useEffect(() => {
     if (isMobile && selectedTopicId) {
       setMobileView('content');
+    } else if (isMobile && !selectedTopicId) {
+      setMobileView('list');
     }
   }, [isMobile, selectedTopicId]);
+
+  // Leaving a topic on a phone goes through the address, so the browser Back key returns to the topic and Forward
+  // leaves it again (30 Nov 2026). Only when a topic is open; the list itself has nowhere to go back to.
+  const leaveTopicToList = useCallback(() => {
+    if (/^#\/topic\//.test(window.location.hash || '')) window.location.hash = '#/';
+    else setMobileView('list');
+  }, []);
 
   // Handle swipe navigation on mobile
   const handleSwipeBack = useCallback(() => {
     if (isMobile && mobileView === 'content') {
-      setMobileView('list');
+      leaveTopicToList();
     }
-  }, [isMobile, mobileView]);
+  }, [isMobile, mobileView, leaveTopicToList]);
 
   // Swipe right on content to go back to list
   useSwipe(waveContainerRef, {
@@ -313,8 +322,8 @@ function RizzomaLayoutState({ isAuthed, user }: RizzomaLayoutProps) {
 
   // Mobile back button handler
   const handleMobileBack = useCallback(() => {
-    setMobileView('list');
-  }, []);
+    leaveTopicToList();
+  }, [leaveTopicToList]);
 
   // sync hash-based deep-links into the layout selection
   useEffect(() => {
@@ -329,6 +338,11 @@ function RizzomaLayoutState({ isAuthed, user }: RizzomaLayoutProps) {
         setCurrentBlipPath(mTopicWithBlip[2]);
       } else if (mTopic?.[1]) {
         setSelectedTopicId(mTopic[1]);
+        setCurrentBlipPath(null);
+      } else if (hash === '' || hash === '#' || hash === '#/' || hash.startsWith('#/?')) {
+        // Back to the start (empty hash or #/): no topic is open, so the browser Back key leaves a topic for the list
+        // instead of leaving its last view on screen (manual test, 30 Nov 2026).
+        setSelectedTopicId(null);
         setCurrentBlipPath(null);
       }
       if (hash.includes('perf=')) {
