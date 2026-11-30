@@ -39,6 +39,9 @@ export type TopicState = {
   /** app blips whose local version was kept against a newer original version: never overwritten later */
   keepLocal?: string[];
   topicKeepLocal?: boolean;
+  /** canonical text fingerprints at the last run (see canonText); a blip whose text equals this is not a local edit */
+  canonFp?: Record<string, string>;
+  canonTopicFp?: string;
 };
 export type RefreshStatus = 'baseline' | 'refreshed' | 'unchanged' | 'skipped-local-edits' | 'refused';
 export type Conflict = { blipId: string; versionId: string; original: string };
@@ -46,7 +49,7 @@ export type RefreshOutcome = {
   topicId: string; status: RefreshStatus; reason?: string;
   newBlips: number; changedBlips: number; readMarkersCleared: number; writes: number;
   state?: TopicState; localEdits?: string[];
-  conflicts?: Conflict[]; keptLocal?: number; goneFromOriginal?: string[];
+  conflicts?: Conflict[]; keptLocal?: number; goneFromOriginal?: string[]; repaired?: string[];
 };
 export type RefreshDeps = {
   loadWave(topicId: string): Promise<{ topic: any; blips: any[]; participants: any[] }>;
@@ -60,6 +63,18 @@ const sha = (v: unknown) => createHash('sha1').update(JSON.stringify(v)).digest(
 export const blipFingerprint = (d: any) => sha([d?.content ?? '', d?.parentId ?? null, !!d?.deleted]);
 export const topicFingerprint = (d: any) => sha([d?.title ?? '', d?.content ?? '']);
 const safeId = (s: string) => s.replace(/[^\w.-]/g, '_');
+/** Text plus thread markers, ignoring how an editor serialised them (wrapper spans, &nbsp;, list nesting).
+ *  An editor save that changes none of this is NOT a local edit (30 Nov 2026: Liliia's 14:51 saves changed no
+ *  text but re-serialised three documents, and the topic body came back with a stale pre-fix structure). */
+export function canonText(html: string): string {
+  return String(html || '')
+    .replace(/<span[^>]*data-blip-thread="([^"]+)"[^>]*>[^<]*<\/span>/g, ' [[$1]] ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;|\u00a0/g, ' ').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ').trim();
+}
+export const blipCanonFp = (d: any) => sha([canonText(d?.content ?? ''), d?.parentId ?? null, !!d?.deleted]);
+export const topicCanonFp = (d: any) => sha([String(d?.title ?? '').trim(), canonText(d?.content ?? '')]);
 
 /** Depth-first list of the replies in a JSON backup (root reply first), with their original ids and times. */
 export function flattenBackupJson(json: any): JsonSeqItem[] {
@@ -164,7 +179,8 @@ export async function refreshTopic(args: {
     if (args.dry) return out('baseline', { reason: 'dry run, nothing written' });
     const fp: Record<string, string> = {}; for (const [id, b] of byId) fp[id] = blipFingerprint(b);
     return out('baseline', { state: { topicId, snapshotMtime, count: plannedIds.length, map: mapNow, fp, topicFp: topicFingerprint(wave.topic), at: now,
-      origFp: Object.fromEntries(plannedIds.map((id) => [id, blipFingerprint(planned.get(id))])), origTopicFp: topicFingerprint(tPlan), keepLocal: [], topicKeepLocal: false } });
+      origFp: Object.fromEntries(plannedIds.map((id) => [id, blipFingerprint(planned.get(id))])), origTopicFp: topicFingerprint(tPlan), keepLocal: [], topicKeepLocal: false,
+      canonFp: Object.fromEntries([...byId].map(([id, b]) => [id, blipCanonFp(b)])), canonTopicFp: topicCanonFp(wave.topic) } });
   }
 
   const keep = new Set(state.keepLocal || []);
@@ -183,7 +199,12 @@ export async function refreshTopic(args: {
   const writes: any[] = []; const newIds: string[] = []; const changedIds: string[] = [];
   const conflicts: Conflict[] = []; let keptLocal = 0;
   const local = new Set<string>();
-  for (const [id, b] of byId) if (keep.has(id) || !(id in state.fp) || blipFingerprint(b) !== state.fp[id]) local.add(id);
+  const textSame = (id: string, b: any) => state.canonFp?.[id] !== undefined && blipCanonFp(b) === state.canonFp[id];
+  for (const [id, b] of byId) {
+    if (keep.has(id) || !(id in state.fp)) { local.add(id); continue; }
+    if (blipFingerprint(b) !== state.fp[id] && !textSame(id, b)) local.add(id);
+  }
+  const repaired: string[] = [];
 
   for (const id of plannedIds) {
     const p = planned.get(id); const pfp = blipFingerprint(p);
@@ -193,7 +214,15 @@ export async function refreshTopic(args: {
       writes.push(p); newIds.push(id); continue;               // new in the original
     }
     const origChanged = pfp !== (origFp[id] ?? state.fp[id]);
-    if (!origChanged) { if (local.has(id)) keptLocal++; continue; }
+    if (!origChanged) {
+      if (local.has(id)) { keptLocal++; continue; }
+      // re-serialised here without a text change: restore the original's form (structure), advance the generation
+      if (blipFingerprint(cur) !== pfp && blipCanonFp(cur) === blipCanonFp(p)) {
+        writes.push({ ...cur, content: p.content, _rev: cur._rev, yjsGeneration: (Number(cur.yjsGeneration) || 0) + 1 });
+        repaired.push(id);
+      }
+      continue;
+    }
     if (!local.has(id)) {
       const { content, parentId, createdAt, updatedAt, authorId, authorName, authorAvatar, importedFrom, importedFiles } = p;
       writes.push({ ...cur, content, parentId, createdAt, updatedAt, authorId, authorName, importedFrom,
@@ -209,7 +238,8 @@ export async function refreshTopic(args: {
   }
 
   // topic body
-  let topicKeep = !!state.topicKeepLocal || topicFingerprint(wave.topic) !== state.topicFp;
+  const topicTextSame = state.canonTopicFp !== undefined && topicCanonFp(wave.topic) === state.canonTopicFp;
+  let topicKeep = !!state.topicKeepLocal || (topicFingerprint(wave.topic) !== state.topicFp && !topicTextSame);
   const topicOrigChanged = topicFingerprint(tPlan) !== origTopicFp;
   const lastTs = Math.max(Number(wave.topic.updatedAt) || 0, Number(tPlan.updatedAt) || 0);
   if (topicOrigChanged && !topicKeep) {
@@ -224,17 +254,23 @@ export async function refreshTopic(args: {
       conflicts.push({ blipId: topicId, versionId: vid, original: 'topic' });
       topicKeep = true;
     }
-    if (newIds.length && lastTs > (Number(wave.topic.updatedAt) || 0)) writes.push({ ...wave.topic, updatedAt: lastTs });
+    if (!topicKeep && topicFingerprint(wave.topic) !== topicFingerprint(tPlan) && topicCanonFp(wave.topic) === topicCanonFp(tPlan)) {
+      // topic body re-serialised here without a text change (e.g. a stale editor copy wrote back an old structure)
+      writes.push({ ...wave.topic, content: tPlan.content, _rev: wave.topic._rev, updatedAt: Math.max(lastTs, Number(wave.topic.updatedAt) || 0),
+        yjsGeneration: (Number(wave.topic.yjsGeneration) || 0) + 1 });
+      repaired.push(topicId);
+    } else if (newIds.length && lastTs > (Number(wave.topic.updatedAt) || 0)) writes.push({ ...wave.topic, updatedAt: lastTs });
   }
   writes.push(...partWrites);
 
   const gone = Object.keys(state.map).filter((o) => !al.plannedIds.includes(o));
   const mapAll = { ...state.map, ...mapNow };                    // ids of replies gone from the original stay reserved
 
-  const summary = { newBlips: newIds.length, changedBlips: changedIds.length, conflicts, keptLocal, goneFromOriginal: gone };
+  const summary = { newBlips: newIds.length, changedBlips: changedIds.length, conflicts, keptLocal, goneFromOriginal: gone, repaired };
   if (!writes.length) {
     return out('unchanged', { reason: 'backup newer but nothing to merge', ...summary,
-      state: { ...state, snapshotMtime, at: now, map: mapAll, keepLocal: [...keep], topicKeepLocal: topicKeep } });
+      state: { ...state, snapshotMtime, at: now, map: mapAll, keepLocal: [...keep], topicKeepLocal: topicKeep,
+        canonFp: { ...(state.canonFp || {}), ...Object.fromEntries([...byId].filter(([id]) => !local.has(id)).map(([id, b]) => [id, blipCanonFp(b)])) } } });
   }
   if (args.dry) return out('refreshed', { reason: 'dry run, nothing written', ...summary, writes: writes.length });
 
@@ -256,6 +292,7 @@ export async function refreshTopic(args: {
   const ofp: Record<string, string> = { ...(state.origFp || state.fp) };
   for (const id of plannedIds) ofp[id] = blipFingerprint(planned.get(id));
   const newState: TopicState = { topicId, snapshotMtime, count: plannedIds.length, map: mapAll, fp, topicFp: topicFingerprint(after.topic), at: now,
-    origFp: ofp, origTopicFp: topicFingerprint(tPlan), keepLocal: [...keep], topicKeepLocal: topicKeep };
+    origFp: ofp, origTopicFp: topicFingerprint(tPlan), keepLocal: [...keep], topicKeepLocal: topicKeep,
+    canonFp: Object.fromEntries([...liveAfter].map(([id, b]) => [id, blipCanonFp(b)])), canonTopicFp: topicCanonFp(after.topic) };
   return out('refreshed', { ...summary, readMarkersCleared: cleared, writes: writes.length, state: newState });
 }
