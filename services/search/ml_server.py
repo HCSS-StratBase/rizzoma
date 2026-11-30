@@ -27,14 +27,15 @@ EMBED_MODEL = os.environ.get("SEARCH_EMBED_MODEL", "BAAI/bge-m3")
 RERANK_MODEL = os.environ.get("SEARCH_RERANK_MODEL", "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1")
 EMBED_MAX_TOKENS = int(os.environ.get("SEARCH_EMBED_MAX_TOKENS", "512"))
 RERANK_MAX_TOKENS = int(os.environ.get("SEARCH_RERANK_MAX_TOKENS", "192"))
+DEVICE = os.environ.get("SEARCH_ML_DEVICE", "cpu")  # "cuda" only for a one-off backlog run on a GPU machine
 MAX_TEXTS = 64
 MAX_REQUEST_BYTES = 4 * 1024 * 1024
 
 torch.set_num_threads(THREADS)
 started = time.time()
-embedder = SentenceTransformer(EMBED_MODEL, device="cpu")
+embedder = SentenceTransformer(EMBED_MODEL, device=DEVICE)
 embedder.max_seq_length = EMBED_MAX_TOKENS
-reranker = CrossEncoder(RERANK_MODEL, device="cpu", max_length=RERANK_MAX_TOKENS)
+reranker = CrossEncoder(RERANK_MODEL, device=DEVICE, max_length=RERANK_MAX_TOKENS)
 tokenizer = embedder.tokenizer
 embed_lock = threading.Lock()
 rerank_lock = threading.Lock()
