@@ -19,8 +19,10 @@ export function contributorsForAuthor(
   // Prefer a roster entry that has a readable name (a person can appear twice, once as an unnamed invitation record).
   const matches = id ? roster.filter((p) => p.id === id) : [];
   const readable = matches.find((p) => (p.email || '').trim() || ((p.name || '').trim() && p.name !== p.id));
-  const known = readable ?? matches[0];
+  let known = readable ?? matches[0];
   if (known) {
+    // an imported blip carries its author's original picture: use it when the account here has none
+    if (authorAvatar && !(known as any).avatar) known = { ...known, avatar: authorAvatar } as BlipContributor;
     const unnamed = !(known.email || '').trim() && (!(known.name || '').trim() || known.name === known.id);
     if (!unnamed || !label) return [known];
     // The roster only has an id for this person: show the name saved with the blip instead of a raw id.

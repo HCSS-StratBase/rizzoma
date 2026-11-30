@@ -132,6 +132,31 @@ describe('backup import: writing', () => {
     expect(store.get(`${wave}:bi0`)).toMatchObject({ authorName: 'Rita Reader', authorId: canonicalUserIdForEmail('reader@x.org') });
   });
 
+  it('root: an empty paragraph after the title does not become an empty bullet holding the real top-level bullets (PASP, 30 Nov)', async () => {
+    const { store, deps } = memoryDeps();
+    const html = FIXTURE.replace('<div class="export-paragraph"><span class="export-text">Access to GT</span></div>\n<div class="export-paragraph"><span class="export-tag">#HCSSOrg</span><span class="export-tag">#Tools</span></div>',
+      '<div class="export-paragraph"><span class="export-text">Access to GT</span></div><div class="export-paragraph"></div>');
+    expect(html).not.toBe(FIXTURE);
+    await importParsedTopic(parseBackupHtml(html), deps, { accountsOnly: true, now: 7 });
+    const content: string = store.get(ID).content;
+    expect(content).not.toMatch(/<ul><li><p><\/p><ul>/);
+    expect(content).toMatch(/^<h1>Access to GT<\/h1><ul><li><p>It/);
+  });
+
+  it('root keeps its own date and picture; every blip keeps its author picture; mark-read writes one marker per participant and blip', async () => {
+    const { store, deps } = memoryDeps({ 'owner@x.org': { _id: 'user:real-owner', email: 'owner@x.org' } });
+    const r = await importParsedTopic(parseBackupHtml(FIXTURE), deps, { accountsOnly: true, markRead: true, now: 1_800_000_000_000 });
+    const topic = store.get(ID);
+    expect(topic.rootUpdatedAt).toBe(Date.UTC(2021, 9, 7, 17, 16));       // the root reply's own time
+    expect(topic.updatedAt).toBe(Date.UTC(2022, 0, 3, 13, 0));            // latest activity, for the topic list
+    expect(topic.rootAuthorAvatar).toBe('https://lh3.googleusercontent.com/a/x=s96-c');
+    expect(store.get(`${ID}:bi0`).authorAvatar).toBe('https://lh3.googleusercontent.com/a/x=s96-c');
+    expect(r.readMarkers).toBe(3);                                          // 1 participant x 3 blips
+    expect(store.get(`read:user:user:real-owner:wave:${ID}:blip:${ID}:bi0`)).toMatchObject({ type: 'read', userId: 'user:real-owner', waveId: ID, readAt: 1_800_000_000_000 });
+    const again = await importParsedTopic(parseBackupHtml(FIXTURE), deps, { accountsOnly: true, markRead: true, now: 1_900_000_000_000 });
+    expect(again.readMarkers).toBe(0);                                      // existing markers are left alone
+  });
+
   it('a dry run writes nothing', async () => {
     const { store, stored, deps } = memoryDeps();
     const r = await importParsedTopic(parseBackupHtml(FIXTURE), deps, { dryRun: true });

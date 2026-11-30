@@ -6,8 +6,9 @@
  * any, land in the same data/uploads folder the app serves). Nothing here is an HTTP endpoint.
  *
  *   node scripts/import-rizzoma-backup.mjs <file.html> [--dry-run] [--id-prefix scratch-] [--title-prefix "ZZ SCRATCH "]
- *                                        [--tz-offset-min 0] [--viewer email[:viewer|commenter|editor]] [--accounts-only] [--report out.json]
+ *                                        [--tz-offset-min 0] [--viewer email[:viewer|commenter|editor]] [--accounts-only] [--mark-read] [--report out.json]
  *     --accounts-only  only people with an account here become participants; no placeholder users are written
+ *     --mark-read      imported blips start as read for the participants (the export holds no read state)
  *   node scripts/import-rizzoma-backup.mjs --delete <topicId> [--with-placeholders]  (only a topic this importer made; removes its blips,
  *                                                                  participants, uploads and placeholder-free data)
  *
@@ -73,7 +74,7 @@ async function main() {
   const extraParticipants = argv.flatMap((a, i) => a === '--viewer' && argv[i + 1]
     ? [(([email, role]) => ({ email, role: role || 'viewer' }))(String(argv[i + 1]).split(':'))] : []);
   const report = await importParsedTopic(parsed, deps, {
-    idPrefix: opt('--id-prefix'), titlePrefix: opt('--title-prefix'), dryRun: flag('--dry-run'), extraParticipants, accountsOnly: flag('--accounts-only'),
+    idPrefix: opt('--id-prefix'), titlePrefix: opt('--title-prefix'), dryRun: flag('--dry-run'), extraParticipants, accountsOnly: flag('--accounts-only'), markRead: flag('--mark-read'),
   });
   const out = opt('--report');
   const text = JSON.stringify({ ...report, files: { ...report.files, list: report.files.list.map(({ name, kind, status, originalUrl }) => ({ name, kind, status, originalUrl })) } }, null, 2);
