@@ -1207,7 +1207,11 @@ function RizzomaTopicDetailState({
       const el = document.querySelector<HTMLElement>(`[data-blip-id="${CSS.escape(focusBlipId)}"]`);
       const rect = el?.getBoundingClientRect();
       if (el && rect && rect.height > 0) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        // scroll only the topic's own scroll area: scrollIntoView also scrolls the page itself, which pushed the
+        // whole app about 58 px up (manual test, 30 Nov 2026)
+        const pageTop = document.scrollingElement?.scrollTop ?? 0;
+        el.scrollIntoView({ behavior: 'auto', block: 'center' });
+        if (document.scrollingElement && document.scrollingElement.scrollTop !== pageTop) document.scrollingElement.scrollTop = pageTop;
         el.classList.add('search-focus-flash');
         window.setTimeout(() => el.classList.remove('search-focus-flash'), 2600);
         // drop the focus parameter so a reload or a later hash change does not jump again

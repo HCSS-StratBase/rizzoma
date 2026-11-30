@@ -32,6 +32,8 @@ const ML_TIMEOUT_MS = Number(process.env['SEARCH_ML_TIMEOUT_MS'] || 2500);
  * k=300 p50 318 ms (max 2.4 s), k=100 p50 163 ms (max 365 ms); top-20 overlap with k=300: 16-20 of 20.
  */
 const KNN_K = Number(process.env['SEARCH_KNN_K'] || 100);
+/** Meaning mode: the best word matches join the meaning candidates before re-ranking. */
+const MEANING_WORD_SEEDS = 4;
 /**
  * A blip found ONLY by meaning (it does not contain the words) is shown only when the cross-encoder agrees it is
  * relevant. Measured on production 29 Nov 2026: vector scores of nonsense queries (0.70-0.78) overlap those of
@@ -307,11 +309,15 @@ export async function runSearch(args: {
   const kwFrom = hybrid || needsScan ? 0 : args.offset;
 
   const tk = Date.now();
-  // meaning-only still asks the keyword engine for the counts (size 0), so the summary line stays honest
+  // meaning-only asks the keyword engine for the counts and its few best word matches: a blip that contains the
+  // words is about the same thing too (manual test 30 Nov 2026: "zero sense" in Meaning found 0 while 2 blips
+  // contain the phrase)
   const keywordSearch = os(`/${ALIAS}/_search`, meaningOnly ? {
-    size: 0,
+    size: MEANING_WORD_SEEDS,
     track_total_hits: true,
+    _source: SOURCE_FIELDS,
     query: { bool: { must: [keywordQuery], filter } },
+    highlight: HIGHLIGHT,
     aggs: { topics: { cardinality: { field: 'topic_id', precision_threshold: 40000 } } },
   } : {
     from: kwFrom,
@@ -349,8 +355,8 @@ export async function runSearch(args: {
   const [kw, semResult] = await Promise.all([keywordSearch, vectorSearch]);
   base.wordMatches = Number(kw?.hits?.total?.value || 0);
   base.wordMatchTopics = Number(kw?.aggregations?.topics?.value || 0);
-  const kwHits: Hit[] = meaningOnly ? [] : (kw?.hits?.hits || []);
-  base.wordMatchesInList = hybrid ? kwHits.length : meaningOnly ? 0 : base.wordMatches;
+  const kwHits: Hit[] = kw?.hits?.hits || [];
+  base.wordMatchesInList = hybrid ? kwHits.length : meaningOnly ? 0 : base.wordMatches; // meaning: set below
 
   let ordered: Array<{ hit: Hit; by: SearchResult['matchedBy'] }>;
   if (meaningOnly) {
@@ -361,12 +367,15 @@ export async function runSearch(args: {
       base.warnings = [...base.warnings, 'Meaning-based search is not available right now.'];
       ordered = [];
     } else {
-      const inKwIds = new Set<string>();
-      let kept: string[] = semHits.map((h) => h._id);
+      const inKwIds = new Set(kwHits.map((h) => h._id));
       const hitById = new Map(semHits.map((h) => [h._id, h] as const));
+      for (const h of kwHits) if (!hitById.has(h._id)) hitById.set(h._id, h);
+      // candidates: the closest by meaning, plus the few best word matches
+      const pool = [...new Set([...semHits.slice(0, RERANK_TOP).map((h) => h._id), ...kwHits.map((h) => h._id)])];
+      let kept: string[] = pool;
       const semScore = new Map(semHits.map((h) => [h._id, Number(h._score)] as const));
       try {
-        const top = kept.slice(0, RERANK_TOP);
+        const top = kept;
         const tr = Date.now();
         const docs = top.map((id) => {
           const src = hitById.get(id)!._source || {};
@@ -376,7 +385,7 @@ export async function runSearch(args: {
         timings['rerank_ms'] = Date.now() - tr;
         const cosine = (id: string) => (semScore.has(id) ? 2 * semScore.get(id)! - 1 : -1);
         const scored = top.map((id, i) => ({ id, s: Number(rr.scores?.[i] ?? -Infinity) }))
-          .filter((x) => x.s >= MEANING_MIN_RERANK || (x.s >= MEANING_SOFT_RERANK && cosine(x.id) >= MEANING_SOFT_COSINE))
+          .filter((x) => inKwIds.has(x.id) || x.s >= MEANING_MIN_RERANK || (x.s >= MEANING_SOFT_RERANK && cosine(x.id) >= MEANING_SOFT_COSINE))
           .sort((a, b) => b.s - a.s);
         kept = scored.map((x) => x.id);
       } catch {
@@ -385,6 +394,7 @@ export async function runSearch(args: {
         kept = kept.slice(0, RERANK_TOP);
       }
       ordered = kept.map((id) => ({ hit: hitById.get(id)!, by: inKwIds.has(id) ? 'words+meaning' : 'meaning' }));
+      base.wordMatchesInList = ordered.filter((o) => inKwIds.has(o.hit._id)).length;
     }
   } else if (!hybrid) {
     base.mode = 'keyword';

@@ -255,7 +255,9 @@ export function SearchResults({ query, isAuthed }: { query: string; isAuthed?: b
         </a>
       ))}
       {data && !data.error && items.length === 0 && !loading ? (
-        <div className="no-topics">Nothing found. <span className="search-tip">Fewer words, or a word form like negotiat* , often helps.</span></div>
+        <div className="no-topics">Nothing found. <span className="search-tip">{mode === 'meaning'
+          ? 'Nothing close enough in meaning; try Both or Words.'
+          : 'Fewer words, or a word form like negotiat* , often helps.'}</span></div>
       ) : null}
       {data?.hasMore ? (
         <button type="button" className="search-more" disabled={loading} onClick={() => void load(items.length)}>

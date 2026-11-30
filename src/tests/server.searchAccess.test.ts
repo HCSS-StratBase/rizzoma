@@ -145,7 +145,7 @@ describe('search access', () => {
     }
   });
 
-  it('mode words runs only the keyword engine; mode meaning skips the word list but keeps the counts', async () => {
+  it('mode words runs only the keyword engine; mode meaning re-ranks meaning candidates plus the few best word matches', async () => {
     const words = await runSearch({ q: 'budget', identity: { id: 'x' }, limit: 20, offset: 0, mode: 'words' });
     expect(words.mode).toBe('keyword');
     expect(sent.some((s) => s.url.endsWith('/embed'))).toBe(false);
@@ -153,12 +153,12 @@ describe('search access', () => {
     const meaning = await runSearch({ q: 'budget', identity: { id: 'x' }, limit: 20, offset: 0, mode: 'meaning' });
     expect(meaning.mode).toBe('meaning');
     expect(sent.some((s) => s.url.endsWith('/embed'))).toBe(true);
-    // the keyword engine is asked for counts only (size 0), never for a word list
     const kw = sent.filter((s) => s.url.includes('/_search') && !s.body?.query?.bool?.must?.[0]?.nested);
     expect(kw.length).toBe(1);
-    expect(kw[0].body.size).toBe(0);
+    expect(kw[0].body.size).toBe(4);
     expect(meaning.wordMatches).toBe(2);
-    expect(meaning.results.every((r) => r.matchedBy === 'meaning')).toBe(true);
+    // the blip that contains the word is kept in Meaning (manual test 30 Nov 2026: "zero sense" found 0)
+    expect(meaning.results.map((r) => r.blipId)).toContain('open-topic:b1');
     expect(JSON.stringify(meaning.results)).not.toContain('secret');
   });
 
