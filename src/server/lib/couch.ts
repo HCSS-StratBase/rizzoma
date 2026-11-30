@@ -131,6 +131,9 @@ const ALL_INDEXES: Array<{ fields: string[]; name: string }> = [
   { fields: ['type', 'email', 'waveId'], name: 'idx_participant_email_wave' },
   { fields: ['type', 'shareLevel', 'updatedAt'], name: 'idx_topic_share_updatedAt' },
   { fields: ['type', 'passwordReset.tokenHash'], name: 'idx_user_password_reset_token' },
+  // user lookups by e-mail (sign-in, invitations, imports) scanned the whole database without it: after the
+  // 30 Nov 2026 import of 100 topics (about 600k documents) such lookups timed out under load
+  { fields: ['type', 'email'], name: 'idx_user_email' },
 ];
 
 /**
