@@ -36,6 +36,9 @@ STATE = os.path.join(STATE_DIR, "state.json")
 INDEX = os.environ.get("SEARCH_INDEX", "rizzoma_blips_v1")
 ALIAS = os.environ.get("SEARCH_ALIAS", "rizzoma_blips")
 VALIDATE_EVERY = int(os.environ.get("SEARCH_VALIDATE_EVERY", "600"))
+# per pass, validation repairs this many missing documents; the others stay for the change feed and the next pass
+# (nothing is dropped), so a bulk import never turns one validation into an hour without following changes
+VALIDATE_BATCH = int(os.environ.get("SEARCH_VALIDATE_BATCH", "500"))
 PASSAGE_TOKENS = int(os.environ.get("SEARCH_PASSAGE_TOKENS", "480"))
 DIM = 1024
 
@@ -363,27 +366,44 @@ def index_ids():
 
 
 def validate(couch, docs, st):
-    topics = {t["_id"]: t for t in couch.find({"type": "topic"})}
-    blips = couch.find({"type": "blip"})
-    want = {}
-    for t in topics.values():
-        docs.cache[t["_id"]] = t
-        if topic_is_live(t):
-            want[t["_id"]] = t
-    for b in blips:
-        if not b.get("deleted") and topic_is_live(topics.get(b.get("waveId"))):
-            want[b["_id"]] = b
-    have = index_ids()
-    missing = [want[i] for i in want if i not in have]
-    extra = [i for i in have if i not in want]
-    repaired = 0
-    sds = [x for x in (build_doc(m, docs) for m in missing) if x]
-    st["validation_backlog"] = len(sds)
-    for i in range(0, len(sds), 50):
-        repaired += index_docs(sds[i:i + 50], st)
-        st["validation_backlog"] = max(0, len(sds) - i - 50)
+    def beat():
         st["progress_at"] = time.time()
-        save_state(st)  # heartbeat: a long backlog must never look like a dead indexer
+        save_state(st)  # heartbeat: the scan of a large database must never look like a dead indexer
+    # only the fields needed to decide what should be indexed; full documents are read for the missing ones alone
+    topics = {t["_id"]: t for t in couch.find({"type": "topic"}, fields=["_id", "type", "deleted"])}
+    beat()
+    blips = couch.find({"type": "blip"}, fields=["_id", "waveId", "deleted"])
+    beat()
+    want = set()
+    for t in topics.values():
+        if topic_is_live(t):
+            want.add(t["_id"])
+    for bl in blips:
+        if not bl.get("deleted") and topic_is_live(topics.get(bl.get("waveId"))):
+            want.add(bl["_id"])
+    have = index_ids()
+    beat()
+    missing_ids = [i for i in want if i not in have]
+    extra = [i for i in have if i not in want]
+    repaired, handled, chunk = 0, 0, []
+    st["validation_backlog"] = len(missing_ids)
+    for mid in missing_ids:
+        if handled >= VALIDATE_BATCH:
+            break
+        handled += 1
+        d = docs.get(mid)
+        built = build_doc(d, docs) if d else None
+        if built:
+            chunk.append(built)
+        if len(chunk) >= 50:
+            repaired += index_docs(chunk, st)
+            chunk = []
+            st["validation_backlog"] = len(missing_ids) - handled
+            beat()
+    if chunk:
+        repaired += index_docs(chunk, st)
+    st["validation_backlog"] = len(missing_ids) - handled
+    beat()
     removed = delete_ids(extra)
     # documents whose embedding failed earlier
     pend = os_("POST", "/%s/_search" % ALIAS, {"size": 200, "_source": False, "query": {"term": {"embed_pending": True}}})["hits"]["hits"]
@@ -395,6 +415,7 @@ def validate(couch, docs, st):
     count = os_("GET", "/%s/_count" % ALIAS)["count"]
     pending_now = os_("POST", "/%s/_count" % ALIAS, {"query": {"term": {"embed_pending": True}}})["count"]
     v = {"at": time.time(), "couch_live": len(want), "index_docs_before": len(have), "missing_repaired": repaired,
+         "missing_left": len(missing_ids) - handled,
          "extra_removed": removed, "re_embedded": re_embedded, "index_docs_after": count,
          "embed_pending": pending_now, "ok": count == len(want)}
     st["validation"] = v
@@ -470,7 +491,8 @@ def main():
     st["pid"] = os.getpid()
     save_state(st)
     backoff = 5
-    last_validate = 0
+    # a restart does not force a new validation when the last one is recent (a restart loop must not re-scan)
+    last_validate = float((st.get("validation") or {}).get("at") or 0)
     if str(st.get("last_seq") or "0") == "0":
         # First run: the validation pass indexes everything that exists now, so follow changes from the
         # current head instead of replaying the whole history a second time.
