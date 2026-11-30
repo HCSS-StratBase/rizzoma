@@ -114,35 +114,81 @@ describe('nightly refresh of imported topics', () => {
     expect(again.status).toBe('unchanged');
   });
 
-  it('skips a topic edited in this app and writes nothing', async () => {
+  const run = (w: any, v: R[], mtime: number, state: any, dry = false) =>
+    refreshTopic({ topicId: TID, parsed: parseBackupHtml(html(v)), seq: flattenBackupJson(json(v)), snapshotMtime: mtime, state, deps: w.deps, extraParticipants: extra, dry });
+
+  it('merges: a blip edited here is kept, new and upstream-changed replies still arrive', async () => {
     const w = await imported();
-    const base = await refreshTopic({ topicId: TID, parsed: parseBackupHtml(html(v1)), seq: flattenBackupJson(json(v1)), snapshotMtime: 1, state: null, deps: w.deps, extraParticipants: extra });
+    const base = await run(w, v1, 1, null);
     const a = w.store.get(`${TID}:bi0`); w.store.set(a._id, { ...a, content: a.content.replace('entry A', 'entry A, edited here') });
-    const n = w.writes();
-    const r = await refreshTopic({ topicId: TID, parsed: parseBackupHtml(html(v2)), seq: flattenBackupJson(json(v2)), snapshotMtime: 2, state: base.state!, deps: w.deps, extraParticipants: extra });
-    expect(r.status).toBe('skipped-local-edits');
-    expect(r.localEdits![0]).toContain(`${TID}:bi0`);
-    expect(w.writes()).toBe(n);
-    expect(blipByText(w.store, 'entry A, edited here')).toBeTruthy();
+    const r = await run(w, v2, 2, base.state);
+    expect(r.status).toBe('refreshed');
+    expect(r.newBlips).toBe(1); expect(r.changedBlips).toBe(1); expect(r.conflicts).toEqual([]);
+    expect(blipByText(w.store, 'entry A, edited here')._id).toBe(`${TID}:bi0`);   // local edit kept
+    expect(blipByText(w.store, 'entry NEW')).toBeTruthy();                          // upstream new reply arrived
+    expect(blipByText(w.store, 'corrected upstream')._id).toBe(`${TID}:bi1`);       // upstream change applied
+    expect(w.store.get(`${TID}:bi1`).yjsGeneration).toBe(1);                        // stale editor copies cannot come back
   });
 
-  it('skips a topic where a blip was added in this app', async () => {
+  it('a blip changed on both sides keeps the local version and adds the original as a marked, unread reply', async () => {
     const w = await imported();
-    const base = await refreshTopic({ topicId: TID, parsed: parseBackupHtml(html(v1)), seq: flattenBackupJson(json(v1)), snapshotMtime: 1, state: null, deps: w.deps, extraParticipants: extra });
-    w.store.set(`${TID}:local1`, { _id: `${TID}:local1`, type: 'blip', waveId: TID, content: '<p>new here</p>' });
-    const r = await refreshTopic({ topicId: TID, parsed: parseBackupHtml(html(v2)), seq: flattenBackupJson(json(v2)), snapshotMtime: 2, state: base.state!, deps: w.deps, extraParticipants: extra });
-    expect(r.status).toBe('skipped-local-edits');
+    const base = await run(w, v1, 1, null);
+    const b = w.store.get(`${TID}:bi1`); w.store.set(b._id, { ...b, content: b.content.replace('entry B', 'entry B, Liliia edited here') });
+    const r = await run(w, v2, Date.UTC(2026, 10, 30), base.state);
+    expect(r.status).toBe('refreshed');
+    expect(r.conflicts).toHaveLength(1);
+    expect(r.conflicts![0]).toMatchObject({ blipId: `${TID}:bi1`, original: 'o_b' });
+    expect(blipByText(w.store, 'Liliia edited here')._id).toBe(`${TID}:bi1`);
+    const ver = w.store.get(`${TID}:bi1:orig:2026-11-30`);
+    expect(ver.parentId).toBe(`${TID}:bi1`);
+    expect(ver.content).toContain('Version from the original Rizzoma, 2026-11-30');
+    expect(ver.content).toContain('corrected upstream');
+    expect(marker(w.store, 'user:sds', ver._id)).toBe(false);
+    // next night: nothing new upstream for B -> the local version is NOT overwritten, no second copy
+    const again = await run(w, v2, Date.UTC(2026, 11, 1), r.state);
+    expect(again.conflicts).toEqual([]);
+    expect(blipByText(w.store, 'Liliia edited here')._id).toBe(`${TID}:bi1`);
+    expect(r.state!.keepLocal).toContain(`${TID}:bi1`);
   });
 
-  it('refuses when a reply of the last run is gone from the backup (a shrink)', async () => {
+  it('a blip added in this app is kept and the merge goes on', async () => {
     const w = await imported();
-    const base = await refreshTopic({ topicId: TID, parsed: parseBackupHtml(html(v1)), seq: flattenBackupJson(json(v1)), snapshotMtime: 1, state: null, deps: w.deps, extraParticipants: extra });
+    const base = await run(w, v1, 1, null);
+    w.store.set(`${TID}:local1`, { _id: `${TID}:local1`, type: 'blip', waveId: TID, parentId: `${TID}:bi0`, content: '<p>new here</p>' });
+    const r = await run(w, v2, 2, base.state);
+    expect(r.status).toBe('refreshed');
+    expect(w.store.get(`${TID}:local1`).content).toBe('<p>new here</p>');
+    expect(blipByText(w.store, 'entry NEW')).toBeTruthy();
+  });
+
+  it('a reply gone from the original is kept here and listed, not refused', async () => {
+    const w = await imported();
+    const base = await run(w, v1, 1, null);
     const shrunk: R[] = [{ ...v1[0]!, kids: [v1[0]!.kids![0]!] }, v1[1]!];
-    const n = w.writes();
-    const r = await refreshTopic({ topicId: TID, parsed: parseBackupHtml(html(shrunk)), seq: flattenBackupJson(json(shrunk)), snapshotMtime: 2, state: base.state!, deps: w.deps, extraParticipants: extra });
-    expect(r.status).toBe('refused');
-    expect(r.reason).toContain('gone from the backup');
-    expect(w.writes()).toBe(n);
+    const r = await run(w, shrunk, 2, base.state);
+    expect(r.status).not.toBe('refused');
+    expect(r.goneFromOriginal).toEqual(['o_b']);
+    expect(blipByText(w.store, 'entry B')._id).toBe(`${TID}:bi1`);
+  });
+
+  it('a topic body edited here is kept; a changed original body becomes a marked reply under the topic', async () => {
+    const w = await imported();
+    const base = await run(w, v1, 1, null);
+    const t = w.store.get(TID); w.store.set(TID, { ...t, title: 'Renamed here' });
+    const r = await run(w, v2, Date.UTC(2026, 10, 30), base.state);
+    expect(w.store.get(TID).title).toBe('Renamed here');
+    expect(r.conflicts!.some((c) => c.blipId === TID)).toBe(true);
+    expect(w.store.get(`${TID}:orig:2026-11-30:topic`).parentId).toBe(TID);
+    expect(blipByText(w.store, 'entry NEW')).toBeTruthy();
+  });
+
+  it('a blip deleted here stays deleted even when it changed upstream', async () => {
+    const w = await imported();
+    const base = await run(w, v1, 1, null);
+    w.store.delete(`${TID}:bi1`);
+    const r = await run(w, v2, 2, base.state);
+    expect(r.status).toBe('refreshed');
+    expect(w.store.has(`${TID}:bi1`)).toBe(false);
   });
 
   it('refuses a baseline that does not match the app, and a dry run writes nothing', async () => {
