@@ -4,4 +4,4 @@ Description=Watchdog of the imported-topic refresh (stale heartbeat, missed nigh
 [Service]
 Type=oneshot
 WorkingDirectory=/srv/rizzoma/lanes/green
-ExecStart=/usr/bin/env node scripts/refresh-rizzoma-imports-check.mjs --state-dir /var/lib/rizzoma-refresh
+ExecStart=/usr/bin/node scripts/refresh-rizzoma-imports-check.mjs --state-dir /var/lib/rizzoma-refresh
