@@ -467,7 +467,7 @@ export function AuthPanel({
             </> : <>
               <span>New email/password accounts require an invitation. Sign in with an existing password or an available provider.</span>
               <span className="auth-original-note" data-testid="auth-original-rizzoma-note">
-                {' '}This is the new Rizzoma, a separate site: accounts and passwords of the original rizzoma.com were not carried over, and its topics are not here yet.
+                {' '}This is the new Rizzoma, a separate site: accounts and passwords of the original rizzoma.com were not carried over. Copies of 100 recently active RuBase topics are here for their members and are refreshed every night; other topics are not here yet.
                 Sign in with Google, Facebook or Microsoft, or ask the person you work with for an invitation.
               </span>
             </>}

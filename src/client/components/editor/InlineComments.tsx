@@ -729,6 +729,10 @@ export function InlineComments({
         </div>
       )}
 
+      {/* The navigator only when there is something to navigate (SDS, 30 Nov 2026: an empty "Selection
+          annotations - No selection annotations yet" panel under every blip in edit mode is clutter the
+          original Rizzoma never had). Selecting text still offers "comment" through the popover below. */}
+      {rangeOrder.length > 0 && (
       <div
         className="inline-comment-nav"
         aria-label="Selection annotation navigation"
@@ -799,6 +803,7 @@ export function InlineComments({
           )}
         </ul>
       </div>
+      )}
 
       {/* Annotation button for selected text */}
       {selectedRange && !showCommentForm && !interactionDisabled && (

@@ -166,3 +166,37 @@ a.search-result-item.search-hit {
   color: #8ea0b2;
 }
 
+
+/* Words / Meaning / Both (30 Nov 2026): a quiet segmented control in the panel's own greys and blues. */
+.search-mode-switch {
+  display: inline-flex;
+  margin: 2px 12px 4px 25px;
+  border: 1px solid #c3ced8;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.search-mode-switch button {
+  background: #f4f7fa;
+  border: none;
+  border-left: 1px solid #c3ced8;
+  color: #4b6176;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 18px;
+  padding: 1px 10px;
+}
+
+.search-mode-switch button:first-child {
+  border-left: none;
+}
+
+.search-mode-switch button.active {
+  background: #5b8ec1;
+  color: #fff;
+}
+
+.search-refining {
+  color: #8ea0b2;
+  font-style: italic;
+}

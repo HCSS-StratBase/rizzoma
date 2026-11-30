@@ -135,6 +135,18 @@ function getPerfRenderMode(): 'lite' | 'full' | null {
   return mode === 'lite' ? 'lite' : 'full';
 }
 
+/** The blip to show in the full topic, from #/topic/<id>?focus=<blipId> ("Open full topic" in the blip view). */
+export function readFocusParam(hash: string = typeof window === 'undefined' ? '' : window.location.hash || ''): string | null {
+  const query = hash.split('?')[1] || '';
+  const v = new URLSearchParams(query).get('focus');
+  return v ? v : null;
+}
+
+/** Link that opens the whole topic at one blip. */
+export function fullTopicAtBlipHash(topicId: string, blipId: string): string {
+  return `#/topic/${topicId}?focus=${encodeURIComponent(blipId)}`;
+}
+
 type TopicFull = {
   id: string;
   title: string;
@@ -886,6 +898,9 @@ function RizzomaTopicDetailState({
     }
   }, [loadingStateKey]);
 
+  /** one automatic retry per topic after a load that failed in the browser */
+  const autoRetriedRef = useRef(false);
+  useEffect(() => { autoRetriedRef.current = false; }, [id]);
   const load = useCallback(async (force = false, fromSocket = false): Promise<void> => {
     // Get or create global state for this owner + topic pair.
     const loadingState = getLoadingState();
@@ -1050,6 +1065,7 @@ function RizzomaTopicDetailState({
         //   try { await unreadStateRef.current.refresh(); } catch {}
         // }
         setError(null);
+        autoRetriedRef.current = false;
         if (staleAgainstLocalWrites) {
           // The answer predates this tab's own newest write: converge with one more reload that starts after it.
           setTimeout(() => window.dispatchEvent(new CustomEvent('rizzoma:refresh-topics')), 700);
@@ -1065,13 +1081,23 @@ function RizzomaTopicDetailState({
           setError('Failed to load topic');
         }
       }
-    } catch {
+    } catch (err) {
       // The response may have failed after an auth transition or mid-page
       // revocation. The error UI already replaces the topic; erase the backing
       // private state too so Retry can only repopulate it through a fresh,
       // access-checked response.
+      // 30 Nov 2026: Liliia saw "Failed to load topic" opening an imported topic from a search result while
+      // her browser had several 40 s searches and 19 s topic-list requests open (the server answered every
+      // topic request with 200 in 10-300 ms, so the failure was in the browser). Say what failed, and try once
+      // more by itself before showing the error.
+      console.error('[topic-load] failed', err);
       clearLoadedTopicState();
-      setError('Failed to load topic');
+      if (!autoRetriedRef.current) {
+        autoRetriedRef.current = true;
+        window.setTimeout(() => { void load(true); }, 1500);
+      } else {
+        setError('Failed to load topic');
+      }
     } finally {
       state.isLoading = false;
       state.lastCompleteTime = Date.now();
@@ -1151,6 +1177,51 @@ function RizzomaTopicDetailState({
       window.location.hash = `#/topic/${id}`;
     }
   }, [currentSubblip, allBlipsMap, id]);
+
+  // "Open full topic" from a blip opened alone (search results, 30 Nov 2026): #/topic/<id>?focus=<blipId> opens the
+  // whole topic, unfolds the threads down to that blip, scrolls it into view and marks it briefly.
+  const [focusBlipId, setFocusBlipId] = useState<string | null>(() => readFocusParam());
+  useEffect(() => {
+    const onHash = () => setFocusBlipId(readFocusParam());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  useEffect(() => {
+    if (!focusBlipId || currentSubblip || !allBlipsMap.has(focusBlipId)) return;
+    const chain: BlipData[] = [];
+    let cur: BlipData | undefined = allBlipsMap.get(focusBlipId);
+    for (let guard = 0; cur && guard < 200; guard += 1) {
+      chain.unshift(cur);
+      cur = cur.parentBlipId ? allBlipsMap.get(cur.parentBlipId) : undefined;
+    }
+    setExpandedBlips((prev) => new Set([...prev, ...chain.map((b) => b.id)]));
+    let cancelled = false;
+    let attempt = 0;
+    const tryFocus = () => {
+      if (cancelled) return;
+      chain.forEach((b) => {
+        window.dispatchEvent(new CustomEvent('rizzoma:ensure-inline-blip-expanded', {
+          detail: { threadId: b.id, parentId: b.parentBlipId || id },
+        }));
+      });
+      const el = document.querySelector<HTMLElement>(`[data-blip-id="${CSS.escape(focusBlipId)}"]`);
+      const rect = el?.getBoundingClientRect();
+      if (el && rect && rect.height > 0) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.classList.add('search-focus-flash');
+        window.setTimeout(() => el.classList.remove('search-focus-flash'), 2600);
+        // drop the focus parameter so a reload or a later hash change does not jump again
+        const clean = window.location.hash.replace(/[?&]focus=[^&]*/, '').replace(/\?$/, '');
+        if (clean !== window.location.hash) window.history.replaceState(null, '', clean || `#/topic/${id}`);
+        setFocusBlipId(null);
+        return;
+      }
+      attempt += 1;
+      if (attempt < 24) window.setTimeout(tryFocus, 250);
+    };
+    const t = window.setTimeout(tryFocus, 50);
+    return () => { cancelled = true; window.clearTimeout(t); };
+  }, [focusBlipId, currentSubblip, allBlipsMap, id]);
 
   // BLB: Navigation helper to navigate into a subblip
   const navigateToSubblip = useCallback((blip: BlipData) => {
@@ -2161,7 +2232,11 @@ function RizzomaTopicDetailState({
               Hide
             </button>
             <span className="subblip-breadcrumb">
-              <a href={`#/topic/${id}`} onClick={(e) => { e.preventDefault(); window.location.hash = `#/topic/${id}`; }}>
+              <a
+                href={fullTopicAtBlipHash(id, renderedCurrentSubblip.id)}
+                title="Open the whole topic at this blip"
+                onClick={(e) => { e.preventDefault(); window.location.hash = fullTopicAtBlipHash(id, renderedCurrentSubblip.id); }}
+              >
                 {topic.title}
               </a>
               {' → '}
@@ -2169,6 +2244,15 @@ function RizzomaTopicDetailState({
                 {extractTitleFromContent(renderedCurrentSubblip.content) || 'Subblip'}
               </span>
             </span>
+            <a
+              className="subblip-open-full"
+              data-testid="subblip-open-full"
+              href={fullTopicAtBlipHash(id, renderedCurrentSubblip.id)}
+              title="Show this blip in the whole topic"
+              onClick={(e) => { e.preventDefault(); window.location.hash = fullTopicAtBlipHash(id, renderedCurrentSubblip.id); }}
+            >
+              Open full topic
+            </a>
           </div>
 
           {/* Subblip content rendered as root */}

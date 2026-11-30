@@ -1834,3 +1834,22 @@
 .thread-glue {
   white-space: nowrap;
 }
+
+/* "Open full topic" in the blip view, and the brief mark on the blip once the full topic has scrolled to it
+   (30 Nov 2026: SDS asked how to see the whole topic after opening a search result). */
+.subblip-open-full {
+  margin-left: auto;
+  padding-left: 12px;
+  color: #2a6db0;
+  font-size: 13px;
+  text-decoration: underline;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.search-focus-flash {
+  outline: 2px solid #f2c94c;
+  outline-offset: 2px;
+  border-radius: 3px;
+  transition: outline-color 0.6s ease-out;
+}

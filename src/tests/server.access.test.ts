@@ -12,6 +12,10 @@ function matches(doc: StoredDoc, selector: Record<string, any>): boolean {
     if (expected && typeof expected === 'object' && '$in' in expected) {
       return expected.$in.includes(actual);
     }
+    // CouchDB: every non-null value sorts after null, so {$gt: null} means "present and not null"
+    if (expected && typeof expected === 'object' && '$gt' in expected && expected.$gt === null) {
+      return actual !== undefined && actual !== null;
+    }
     return actual === expected;
   });
 }
@@ -30,6 +34,8 @@ vi.mock('../server/lib/couch.js', () => ({
 
 import {
   buildAccessibleTopicSelector,
+  listReadableTopicIds,
+  topicVisibleByPolicy,
   activatePendingOwnEntry,
   hasWavePermission,
   normalizeSharingPolicy,
@@ -253,5 +259,40 @@ describe('central wave authorization policy', () => {
         },
       ],
     });
+  });
+
+  it('listReadableTopicIds applies the same rule as the selector, through indexed queries only', async () => {
+    const couch = await import('../server/lib/couch.js');
+    const topics = [
+      { _id: 'pub', type: 'topic', shareLevel: 'public', updatedAt: 1 },
+      { _id: 'legacy', type: 'topic', updatedAt: 1 },
+      { _id: 'nested-pub', type: 'topic', sharing: { shareLevel: 'public' }, updatedAt: 1 },
+      { _id: 'nested-private', type: 'topic', sharing: { shareLevel: 'private' }, updatedAt: 1 },
+      { _id: 'link', type: 'topic', shareLevel: 'link', updatedAt: 1 },
+      { _id: 'private-mine', type: 'topic', shareLevel: 'private', authorId: 'viewer', updatedAt: 1 },
+      { _id: 'wave-private', type: 'topic', shareLevel: 'private', authorId: 'someone', updatedAt: 1 },
+      { _id: 'private-other', type: 'topic', shareLevel: 'private', authorId: 'someone', updatedAt: 1 },
+    ];
+    for (const t of topics) state.docs.set(t._id, t as StoredDoc);
+    (couch.find as any).mockClear();
+    const ids = await listReadableTopicIds(identities['viewer']!);
+    expect([...ids].sort()).toEqual(['legacy', 'nested-pub', 'private-mine', 'pub', 'wave-private']);
+    expect(ids).not.toContain('link');
+    expect(ids).not.toContain('nested-private');
+    expect(ids).not.toContain('private-other');
+    // every selector names all fields of an index (no $or, no $exists): CouchDB can serve it without a full scan
+    for (const [sel] of (couch.find as any).mock.calls) {
+      expect(JSON.stringify(sel)).not.toMatch(/\$or|\$exists/);
+    }
+  });
+
+  it('topicVisibleByPolicy: public, legacy without a policy, owner and participant only', () => {
+    const none = new Set<string>();
+    expect(topicVisibleByPolicy({ _id: 'a', shareLevel: 'public' }, {}, none)).toBe(true);
+    expect(topicVisibleByPolicy({ _id: 'a' }, {}, none)).toBe(true);
+    expect(topicVisibleByPolicy({ _id: 'a', shareLevel: 'link' }, {}, none)).toBe(false);
+    expect(topicVisibleByPolicy({ _id: 'a', shareLevel: 'private', authorId: 'u' }, { id: 'u' }, none)).toBe(true);
+    expect(topicVisibleByPolicy({ _id: 'a', shareLevel: 'private' }, { id: 'u' }, new Set(['a']))).toBe(true);
+    expect(topicVisibleByPolicy({ _id: 'a', shareLevel: 'private' }, { id: 'u' }, none)).toBe(false);
   });
 });

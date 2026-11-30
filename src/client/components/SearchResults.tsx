@@ -36,6 +36,55 @@ type SearchResponse = {
 
 const PAGE = 20;
 
+/**
+ * Words: the keyword engine only (fast). Meaning: meaning-based only. Both: the two fused and re-ranked.
+ * Both is shown progressively: the word matches appear at once, the fused list replaces them when it is ready,
+ * so nobody waits for the slow part to see something. Measured on production 30 Nov 2026 (SDS's account,
+ * 20 runs): words p50 71 ms, both p50 2.2 s before the speed-ups of this change.
+ */
+export type SearchMode = 'words' | 'meaning' | 'both';
+const MODE_KEY = 'rizzoma:search-mode';
+/** A pause before the slow meaning step, so typing does not queue model work for every half-typed query. */
+export const MEANING_DELAY_MS = 600;
+
+export function readSearchMode(): SearchMode {
+  try {
+    const v = localStorage.getItem(MODE_KEY);
+    if (v === 'words' || v === 'meaning' || v === 'both') return v;
+  } catch { /* storage blocked: default */ }
+  return 'both';
+}
+
+function saveSearchMode(m: SearchMode): void {
+  try { localStorage.setItem(MODE_KEY, m); } catch { /* storage blocked: not remembered */ }
+}
+
+const MODE_LABEL: Record<SearchMode, string> = { words: 'Words', meaning: 'Meaning', both: 'Both' };
+const MODE_TITLE: Record<SearchMode, string> = {
+  words: 'Exact words in any word form (fastest)',
+  meaning: 'Blips about the same thing, also in other languages',
+  both: 'Word matches first, then blips related by meaning',
+};
+
+export function SearchModeSwitch({ mode, onChange }: { mode: SearchMode; onChange: (m: SearchMode) => void }) {
+  return (
+    <div className="search-mode-switch" role="radiogroup" aria-label="Search by" data-testid="search-mode-switch">
+      {(['words', 'meaning', 'both'] as const).map((m) => (
+        <button
+          key={m}
+          type="button"
+          role="radio"
+          aria-checked={mode === m}
+          className={mode === m ? 'active' : ''}
+          title={MODE_TITLE[m]}
+          data-testid={`search-mode-${m}`}
+          onClick={() => onChange(m)}
+        >{MODE_LABEL[m]}</button>
+      ))}
+    </div>
+  );
+}
+
 /** The server sends escaped text with <mark> only; keep it that way even if something upstream changes. */
 export function sanitizeSnippet(html: string): string {
   return String(html || '').replace(/<(?!\/?mark>)[^>]*>/g, '');
@@ -68,15 +117,24 @@ export function SearchResults({ query, isAuthed }: { query: string; isAuthed?: b
   const [items, setItems] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [keywordOnly, setKeywordOnly] = useState(false);
+  const [mode, setMode] = useState<SearchMode>(() => readSearchMode());
+  /** Both: word matches are on screen, the fused list is still on its way */
+  const [refining, setRefining] = useState(false);
   const seq = useRef(0);
+  const inFlight = useRef<AbortController | null>(null);
 
-  const load = async (offset: number) => {
-    const my = ++seq.current;
-    setLoading(true);
+  const fetchPage = async (offset: number, m: SearchMode | 'all-words', ctrl: AbortController) => {
     const p = new URLSearchParams({ q: query, limit: String(PAGE), offset: String(offset) });
-    if (keywordOnly) p.set('mode', 'keyword');
-    const r = await api(`/api/search?${p.toString()}`);
-    if (my !== seq.current) return;
+    p.set('mode', m === 'all-words' ? 'words' : m);
+    try {
+      return await api(`/api/search?${p.toString()}`, { signal: ctrl.signal });
+    } catch {
+      return null; // aborted: a newer query or mode replaced this one
+    }
+  };
+
+  const show = (r: Awaited<ReturnType<typeof fetchPage>>, offset: number) => {
+    if (!r) return;
     const body = (r.data || {}) as SearchResponse;
     if (!r.ok) {
       setData({ error: body.error || `error_${r.status}` });
@@ -85,11 +143,53 @@ export function SearchResults({ query, isAuthed }: { query: string; isAuthed?: b
       setData(body);
       setItems((prev) => (offset === 0 ? body.results || [] : prev.concat(body.results || [])));
     }
+  };
+
+  const load = async (offset: number) => {
+    const my = ++seq.current;
+    inFlight.current?.abort();
+    const ctrl = new AbortController();
+    inFlight.current = ctrl;
+    setLoading(true);
+    setRefining(false);
+    if (offset === 0) {
+      // a new query or mode: never leave the previous query's results on screen while waiting
+      setItems([]);
+      setData(null);
+    }
+    const effective: SearchMode | 'all-words' = keywordOnly ? 'all-words' : mode;
+    if (effective === 'both' && offset === 0) {
+      // progressive: word matches at once, then the fused list after a short pause
+      const fast = await fetchPage(0, 'words', ctrl);
+      if (my !== seq.current) return;
+      show(fast, 0);
+      setLoading(false);
+      setRefining(true);
+      await new Promise((r) => window.setTimeout(r, MEANING_DELAY_MS));
+      if (my !== seq.current) return;
+      const full = await fetchPage(0, 'both', ctrl);
+      if (my !== seq.current) return;
+      if (full?.ok) show(full, 0);
+      setRefining(false);
+      return;
+    }
+    if (effective === 'meaning' && offset === 0) await new Promise((r) => window.setTimeout(r, MEANING_DELAY_MS));
+    if (my !== seq.current) return;
+    const r = await fetchPage(offset, effective, ctrl);
+    if (my !== seq.current) return;
+    show(r, offset);
     setLoading(false);
   };
 
+  const changeMode = (m: SearchMode) => {
+    setMode(m);
+    saveSearchMode(m);
+    setKeywordOnly(false);
+  };
+
   useEffect(() => { setKeywordOnly(false); }, [query]);
-  useEffect(() => { void load(0); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [query, keywordOnly, isAuthed]);
+  useEffect(() => { void load(0); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [query, keywordOnly, isAuthed, mode]);
+  useEffect(() => () => inFlight.current?.abort(), []);
 
   const summary = (() => {
     if (!data) return 'Searching…';
@@ -98,6 +198,10 @@ export function SearchResults({ query, isAuthed }: { query: string; isAuthed?: b
     const w = data.wordMatches ?? 0;
     const t = data.wordMatchTopics ?? 0;
     const words = `${plural(w, 'blip', 'blips')} with your words${w ? ` in ${plural(t, 'topic', 'topics')}` : ''}`;
+    if ((data.mode || '').startsWith('meaning')) {
+      const n = items.length;
+      return `${plural(n, 'blip', 'blips')} related by meaning${w ? ` (${plural(w, 'blip', 'blips')} contain your words)` : ''}`;
+    }
     if ((data.mode || '').startsWith('hybrid')) {
       const meaning = items.filter((i) => i.matchedBy === 'meaning').length;
       return `${words}${meaning ? `; ${meaning.toLocaleString('en-US')} related by meaning` : ''}`;
@@ -109,8 +213,10 @@ export function SearchResults({ query, isAuthed }: { query: string; isAuthed?: b
 
   return (
     <div className="search-results" data-testid="search-results">
+      <SearchModeSwitch mode={mode} onChange={changeMode} />
       <div className="search-summary" data-testid="search-summary">
         {loading && items.length === 0 ? 'Searching…' : summary}
+        {refining ? <span className="search-refining" data-testid="search-refining"> · adding blips related by meaning…</span> : null}
         {canShowAllWords ? (
           <button type="button" className="search-all-words" onClick={() => setKeywordOnly(true)}>
             show all {(data?.wordMatches ?? 0).toLocaleString('en-US')} word matches
@@ -137,7 +243,7 @@ export function SearchResults({ query, isAuthed }: { query: string; isAuthed?: b
                 // server-escaped text with <mark> highlights only (sanitizeSnippet keeps it so)
                 dangerouslySetInnerHTML={{ __html: sanitizeSnippet(r.snippetHtml) }}
               />
-              {r.matchedBy === 'meaning' ? <div className="search-hit-by">related by meaning</div> : null}
+              {r.matchedBy === 'meaning' && mode !== 'meaning' ? <div className="search-hit-by">related by meaning</div> : null}
             </div>
           </div>
           <div className="wave-info">
@@ -167,7 +273,8 @@ export function SearchHelp({ onClose }: { onClose: () => void }) {
       <div className="search-help-title">How to search</div>
       <table>
         <tbody>
-          <tr><td><code>land reform</code></td><td>plain words: matches the words in any form, and blips about the same thing in English, Russian or Ukrainian</td></tr>
+          <tr><td><b>Words</b> / <b>Meaning</b> / <b>Both</b></td><td>the switch above the results: Words finds the words in any form (fastest); Meaning finds blips about the same thing, also in another language; Both shows the word matches at once and then adds blips related by meaning</td></tr>
+          <tr><td><code>land reform</code></td><td>plain words: matches the words in any form; with Meaning or Both also blips about the same thing in English, Russian or Ukrainian</td></tr>
           <tr><td><code>"active learning"</code></td><td>the exact phrase</td></tr>
           <tr><td><code>a AND b</code>, <code>a OR b</code>, <code>NOT a</code>, <code>-a</code></td><td>combine; brackets group: <code>(scrap* OR crawl*) AND Integrum</code></td></tr>
           <tr><td><code>drone NEAR/5 strike</code></td><td>both words at most 5 words apart; <code>ONEAR/5</code> keeps the order</td></tr>
@@ -181,7 +288,7 @@ export function SearchHelp({ onClose }: { onClose: () => void }) {
           <tr><td><code>is:unread</code> <code>mentions:me</code></td><td>unread for you; mentioning you</td></tr>
         </tbody>
       </table>
-      <div className="search-help-note">Plain words also search by meaning. Any operator above searches the words exactly as written.</div>
+      <div className="search-help-note">Any operator above searches the words exactly as written, whatever the switch says. The switch is remembered in this browser.</div>
     </div>
   );
 }

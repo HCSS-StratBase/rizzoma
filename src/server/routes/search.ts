@@ -6,7 +6,7 @@ import { parseQuery } from '../search/queryParser.js';
 import { runSearch } from '../search/searchService.js';
 
 /**
- * GET /api/search?q=...&limit=20&offset=0[&mode=keyword]
+ * GET /api/search?q=...&limit=20&offset=0[&mode=words|meaning|both]  (mode=keyword = words)
  *   Blip-level search over every topic the signed-in person may read (anonymous visitors: public topics).
  * GET /api/search/health
  *   The indexer and watchdog state, so a stale or invalid index is reported instead of hidden.
@@ -23,16 +23,22 @@ router.get('/', noStore, async (req, res): Promise<void> => {
   }
   const limit = Math.min(Math.max(parseInt(String((req.query as any).limit ?? '20'), 10) || 20, 1), 50);
   const offset = Math.max(parseInt(String((req.query as any).offset ?? '0'), 10) || 0, 0);
-  const keywordOnly = String((req.query as any).mode ?? '') === 'keyword';
+  // mode: words | meaning | both (default); 'keyword' is the older name of words
+  const rawMode = String((req.query as any).mode ?? '');
+  const mode = rawMode === 'keyword' || rawMode === 'words' ? 'words' : rawMode === 'meaning' ? 'meaning' : 'both';
+  // a newer query from the same browser replaces this one: stop the model work instead of queueing behind it
+  const ctrl = new AbortController();
+  res.on('close', () => { if (!res.writableEnded) ctrl.abort(); });
   if (!q) {
     res.json({ query: '', results: [], total: 0, wordMatches: 0, wordMatchTopics: 0, hasMore: false, warnings: [] });
     return;
   }
   try {
-    const result = await runSearch({ q, identity: identityFromRequest(req), limit, offset, keywordOnly, parsed: parseQuery(q) });
+    const result = await runSearch({ q, identity: identityFromRequest(req), limit, offset, mode, signal: ctrl.signal, parsed: parseQuery(q) });
     res.json(result);
   } catch (e: any) {
     const msg = String(e?.message || '');
+    if (ctrl.signal.aborted) return; // the browser is gone; nothing to answer
     const unavailable = msg.startsWith('search_engine_') || /ECONNREFUSED|fetch failed/i.test(msg) || e?.cause?.code === 'ECONNREFUSED';
     res.status(unavailable ? 503 : 500).json({ error: unavailable ? 'search_unavailable' : 'search_error' });
   }

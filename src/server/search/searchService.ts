@@ -3,13 +3,13 @@
  *
  * The index (OpenSearch, alias rizzoma_blips) is filled by the indexer in services/search, which masks secrets
  * before anything reaches the index. Access is decided here, on every request, by the app's own rules:
- *   1. the query is limited to the topics the person may read (buildAccessibleTopicSelector);
+ *   1. the query is limited to the topics the person may read (listReadableTopicIds, same rule as the topic list);
  *   2. every result is checked again with resolveWaveAccess before it is returned.
  * Plain words run hybrid (keyword + meaning, reciprocal rank fusion, the top candidates re-ranked by a
  * cross-encoder); queries with operators run the keyword engine only. Counts are never silently capped.
  */
 import { find, getDoc } from '../lib/couch.js';
-import { buildAccessibleTopicSelector, resolveWaveAccess, type AccessIdentity } from '../lib/access.js';
+import { listReadableTopicIds, resolveWaveAccess, type AccessIdentity } from '../lib/access.js';
 import { maskSecrets } from '../../shared/secretMasking.js';
 import {
   filterClauses,
@@ -27,6 +27,11 @@ const RERANK_TOP = 12; // fused candidates re-scored by the cross-encoder (12 pa
 const RRF_K = 60;
 const UNREAD_SCAN = 1000; // hits read when is:unread has to be applied after the search engine
 const ML_TIMEOUT_MS = Number(process.env['SEARCH_ML_TIMEOUT_MS'] || 2500);
+/**
+ * kNN candidates per passage search. Measured on production 30 Nov 2026 (4 queries x 3, SDS's 230 readable topics):
+ * k=300 p50 318 ms (max 2.4 s), k=100 p50 163 ms (max 365 ms); top-20 overlap with k=300: 16-20 of 20.
+ */
+const KNN_K = Number(process.env['SEARCH_KNN_K'] || 100);
 /**
  * A blip found ONLY by meaning (it does not contain the words) is shown only when the cross-encoder agrees it is
  * relevant. Measured on production 29 Nov 2026: vector scores of nonsense queries (0.70-0.78) overlap those of
@@ -59,7 +64,7 @@ export type SearchResult = {
 
 export type SearchResponse = {
   query: string;
-  mode: 'keyword' | 'hybrid' | 'keyword (meaning search unavailable)';
+  mode: 'keyword' | 'hybrid' | 'keyword (meaning search unavailable)' | 'meaning' | 'meaning (unavailable)';
   results: SearchResult[];
   /** blips that match the words (exact count from the engine) */
   wordMatches: number;
@@ -81,19 +86,25 @@ export type SearchResponse = {
 
 type Hit = { _id: string; _score: number; _source: any; highlight?: Record<string, string[]> };
 
-async function os(path: string, body: unknown): Promise<any> {
+export type SearchMode = 'words' | 'meaning' | 'both';
+
+async function os(path: string, body: unknown, signal?: AbortSignal): Promise<any> {
   const r = await fetch(`${OS_URL}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
+    signal,
   });
   if (!r.ok) throw new Error(`search_engine_${r.status}`);
   return r.json();
 }
 
-async function ml(path: string, body: unknown): Promise<any> {
+async function ml(path: string, body: unknown, outer?: AbortSignal): Promise<any> {
+  if (outer?.aborted) throw new Error('aborted');
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), ML_TIMEOUT_MS);
+  const onOuter = () => ctrl.abort();
+  outer?.addEventListener('abort', onOuter, { once: true });
   try {
     const r = await fetch(`${ML_URL}${path}`, {
       method: 'POST',
@@ -105,7 +116,33 @@ async function ml(path: string, body: unknown): Promise<any> {
     return await r.json();
   } finally {
     clearTimeout(timer);
+    outer?.removeEventListener('abort', onOuter);
   }
+}
+
+/**
+ * Query embeddings, cached: the same words are embedded again on paging, on switching mode and on the
+ * keyword-then-meaning sequence of one search. The vector depends only on the text, never on the person.
+ */
+const EMBED_CACHE_MAX = 500;
+const embedCache = new Map<string, number[]>();
+async function embedQuery(text: string, signal?: AbortSignal): Promise<{ vec: number[]; cached: boolean }> {
+  const hit = embedCache.get(text);
+  if (hit) {
+    embedCache.delete(text);
+    embedCache.set(text, hit);
+    return { vec: hit, cached: true };
+  }
+  const e = await ml('/embed', { texts: [text] }, signal);
+  const vec = e.vectors[0] as number[];
+  embedCache.set(text, vec);
+  if (embedCache.size > EMBED_CACHE_MAX) embedCache.delete(embedCache.keys().next().value as string);
+  return { vec, cached: false };
+}
+
+/** For tests: forget cached query embeddings. */
+export function clearEmbeddingCache(): void {
+  embedCache.clear();
 }
 
 const SOURCE_FIELDS = ['doc_kind', 'topic_id', 'blip_id', 'topic_title', 'text', 'path', 'author', 'author_id', 'updated_at'];
@@ -151,15 +188,7 @@ async function accessibleTopicIds(identity: AccessIdentity): Promise<string[]> {
   const key = identity.id ? `u:${identity.id}` : identity.email ? `e:${identity.email}` : 'anonymous';
   const hit = accessCache.get(key);
   if (hit && Date.now() - hit.at < ACCESS_CACHE_MS) return hit.ids;
-  const selector = await buildAccessibleTopicSelector(identity, false);
-  const ids: string[] = [];
-  let bookmark: string | undefined;
-  for (let page = 0; page < 50; page += 1) {
-    const r: any = await find<{ _id: string }>(selector, { limit: 5000, bookmark, fields: ['_id'] } as any);
-    for (const d of r.docs || []) if (d?._id) ids.push(String(d._id));
-    if (!r.docs || r.docs.length < 5000 || !r.bookmark) break;
-    bookmark = r.bookmark;
-  }
+  const ids = await listReadableTopicIds(identity);
   if (accessCache.size > 5000) accessCache.clear();
   accessCache.set(key, { ids, at: Date.now() });
   return ids;
@@ -235,8 +264,12 @@ export async function runSearch(args: {
   limit: number;
   offset: number;
   parsed?: ParsedQuery;
-  /** run the keyword engine even for plain words (the "all word matches" view) */
+  /** run the keyword engine even for plain words (the "all word matches" view); same as mode 'words' */
   keywordOnly?: boolean;
+  /** words: keyword engine only; meaning: meaning-based only; both: fused (default) */
+  mode?: SearchMode;
+  /** aborted when the browser gives up on the request (a newer query replaced it) */
+  signal?: AbortSignal;
 }): Promise<SearchResponse> {
   const t0 = Date.now();
   const timings: Record<string, number> = {};
@@ -250,12 +283,17 @@ export async function runSearch(args: {
     || f.after !== undefined || f.has.length || f.unread || f.mentionsMe;
   if (!parsed.root && !anyFilter) return base;
 
-  const hybrid = !args.keywordOnly && !parsed.hasOperators && Boolean(parsed.plainText);
+  const requested: SearchMode = args.keywordOnly ? 'words' : (args.mode ?? 'both');
+  // operators always search the words exactly as written
+  const semanticPossible = !parsed.hasOperators && Boolean(parsed.plainText);
+  const meaningOnly = requested === 'meaning' && semanticPossible;
+  const hybrid = requested === 'both' && semanticPossible;
+  const signal = args.signal;
   // the query embedding does not depend on access: compute both at once
   const te = Date.now();
-  const embedding: Promise<number[] | null> = hybrid
-    ? ml('/embed', { texts: [parsed.plainText] })
-      .then((e) => { timings['embed_ms'] = Date.now() - te; return e.vectors[0] as number[]; })
+  const embedding: Promise<number[] | null> = hybrid || meaningOnly
+    ? embedQuery(parsed.plainText, signal)
+      .then((e) => { timings['embed_ms'] = Date.now() - te; if (e.cached) timings['embed_cached'] = 1; return e.vec; })
       .catch(() => null)
     : Promise.resolve(null);
   const topicIds = await accessibleTopicIds(args.identity);
@@ -263,13 +301,19 @@ export async function runSearch(args: {
   if (topicIds.length === 0) return base;
   const filter = [{ terms: { topic_id: topicIds } }, ...filterClauses(f, args.identity.id)];
 
-  const keywordQuery = parsed.root ? (hybrid ? plainKeywordQuery(parsed.plainText) : toOpenSearch(parsed.root)) : { match_all: {} };
+  const keywordQuery = parsed.root ? (hybrid || meaningOnly ? plainKeywordQuery(parsed.plainText) : toOpenSearch(parsed.root)) : { match_all: {} };
   const needsScan = f.unread; // applied after the engine
   const kwSize = hybrid || needsScan ? Math.max(HYBRID_POOL, needsScan ? UNREAD_SCAN : 0) : args.limit + 1;
   const kwFrom = hybrid || needsScan ? 0 : args.offset;
 
   const tk = Date.now();
-  const keywordSearch = os(`/${ALIAS}/_search`, {
+  // meaning-only still asks the keyword engine for the counts (size 0), so the summary line stays honest
+  const keywordSearch = os(`/${ALIAS}/_search`, meaningOnly ? {
+    size: 0,
+    track_total_hits: true,
+    query: { bool: { must: [keywordQuery], filter } },
+    aggs: { topics: { cardinality: { field: 'topic_id', precision_threshold: 40000 } } },
+  } : {
     from: kwFrom,
     size: kwSize,
     track_total_hits: true,
@@ -277,7 +321,7 @@ export async function runSearch(args: {
     query: { bool: { must: [keywordQuery], filter } },
     highlight: HIGHLIGHT,
     aggs: { topics: { cardinality: { field: 'topic_id', precision_threshold: 40000 } } },
-  }).then((r) => { timings['keyword_ms'] = Date.now() - tk; return r; });
+  }, signal).then((r) => { timings['keyword_ms'] = Date.now() - tk; return r; });
   const vectorSearch: Promise<Hit[] | null> = embedding.then(async (vec) => {
     if (!vec) return null;
     const tn = Date.now();
@@ -290,7 +334,7 @@ export async function runSearch(args: {
             nested: {
               path: 'passages',
               score_mode: 'max',
-              query: { knn: { 'passages.vec': { vector: vec, k: 300 } } },
+              query: { knn: { 'passages.vec': { vector: vec, k: KNN_K } } },
             },
           }],
           // blips without any text (only a picture, or empty) carry just their title and path in the vector
@@ -298,18 +342,51 @@ export async function runSearch(args: {
         },
       },
       highlight: { ...HIGHLIGHT, highlight_query: plainKeywordQuery(parsed.plainText) },
-    });
+    }, signal);
     timings['vector_ms'] = Date.now() - tn;
     return (sem?.hits?.hits || []) as Hit[];
   }).catch(() => null);
   const [kw, semResult] = await Promise.all([keywordSearch, vectorSearch]);
   base.wordMatches = Number(kw?.hits?.total?.value || 0);
   base.wordMatchTopics = Number(kw?.aggregations?.topics?.value || 0);
-  const kwHits: Hit[] = kw?.hits?.hits || [];
-  base.wordMatchesInList = hybrid ? kwHits.length : base.wordMatches;
+  const kwHits: Hit[] = meaningOnly ? [] : (kw?.hits?.hits || []);
+  base.wordMatchesInList = hybrid ? kwHits.length : meaningOnly ? 0 : base.wordMatches;
 
   let ordered: Array<{ hit: Hit; by: SearchResult['matchedBy'] }>;
-  if (!hybrid) {
+  if (meaningOnly) {
+    base.mode = 'meaning';
+    const semHits: Hit[] = semResult ?? [];
+    if (semResult === null) {
+      base.mode = 'meaning (unavailable)';
+      base.warnings = [...base.warnings, 'Meaning-based search is not available right now.'];
+      ordered = [];
+    } else {
+      const inKwIds = new Set<string>();
+      let kept: string[] = semHits.map((h) => h._id);
+      const hitById = new Map(semHits.map((h) => [h._id, h] as const));
+      const semScore = new Map(semHits.map((h) => [h._id, Number(h._score)] as const));
+      try {
+        const top = kept.slice(0, RERANK_TOP);
+        const tr = Date.now();
+        const docs = top.map((id) => {
+          const src = hitById.get(id)!._source || {};
+          return `${src.topic_title || ''}\n${src.path || ''}\n${src.text || ''}`;
+        });
+        const rr = await ml('/rerank', { query: parsed.plainText, docs }, signal);
+        timings['rerank_ms'] = Date.now() - tr;
+        const cosine = (id: string) => (semScore.has(id) ? 2 * semScore.get(id)! - 1 : -1);
+        const scored = top.map((id, i) => ({ id, s: Number(rr.scores?.[i] ?? -Infinity) }))
+          .filter((x) => x.s >= MEANING_MIN_RERANK || (x.s >= MEANING_SOFT_RERANK && cosine(x.id) >= MEANING_SOFT_COSINE))
+          .sort((a, b) => b.s - a.s);
+        kept = scored.map((x) => x.id);
+      } catch {
+        if (signal?.aborted) throw new Error('aborted');
+        base.warnings = [...base.warnings, 'Re-ranking is not available right now; showing the closest matches by meaning unchecked.'];
+        kept = kept.slice(0, RERANK_TOP);
+      }
+      ordered = kept.map((id) => ({ hit: hitById.get(id)!, by: inKwIds.has(id) ? 'words+meaning' : 'meaning' }));
+    }
+  } else if (!hybrid) {
     base.mode = 'keyword';
     ordered = kwHits.map((hit) => ({ hit, by: 'words' as const }));
   } else {
@@ -340,7 +417,7 @@ export async function runSearch(args: {
           const s = hitById.get(id)!._source || {};
           return `${s.topic_title || ''}\n${s.path || ''}\n${s.text || ''}`;
         });
-        const rr = await ml('/rerank', { query: parsed.plainText, docs });
+        const rr = await ml('/rerank', { query: parsed.plainText, docs }, signal);
         timings['rerank_ms'] = Date.now() - tr;
         const scored = top.map((id, i) => ({ id, s: Number(rr.scores?.[i] ?? -Infinity) }));
         const cosine = (id: string) => (semScore.has(id) ? 2 * semScore.get(id)! - 1 : -1); // cosinesimil score = (1 + cos) / 2
@@ -350,6 +427,7 @@ export async function runSearch(args: {
         const order = scored.sort((a, b) => b.s - a.s).map((x) => x.id);
         fused = [...order, ...fused.slice(RERANK_TOP)];
       } catch {
+        if (signal?.aborted) throw new Error('aborted');
         base.warnings = [...base.warnings, 'Re-ranking is not available right now; showing word matches only.'];
       }
     }
@@ -371,7 +449,7 @@ export async function runSearch(args: {
   }
 
   // second access check on exactly what is about to be returned
-  const pageStart = hybrid || needsScan ? args.offset : 0;
+  const pageStart = hybrid || meaningOnly || needsScan ? args.offset : 0;
   const window = ordered.slice(pageStart, pageStart + args.limit + 1);
   const accessByWave = new Map<string, boolean>();
   await Promise.all([...new Set(window.map((o) => String(o.hit._source?.topic_id || '')))].map(async (w) => {
@@ -390,7 +468,7 @@ export async function runSearch(args: {
     return r;
   }));
   base.meaningOnly = base.results.filter((r) => r.matchedBy === 'meaning').length;
-  if (hybrid) {
+  if (hybrid || meaningOnly) {
     base.total = ordered.length;
     base.hasMore = args.offset + args.limit < ordered.length;
   } else if (needsScan) {
