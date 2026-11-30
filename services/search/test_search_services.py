@@ -88,3 +88,41 @@ class TestPassages(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestValidationAtScale(unittest.TestCase):
+    """A bulk import leaves thousands of documents missing: one validation pass must stay bounded, keep its
+    heartbeat moving and leave the rest for the change feed (nothing dropped, the count is reported)."""
+
+    def test_bounded_repair_with_heartbeat(self):
+        topic = {"_id": "t1", "type": "topic", "title": "T", "content": "<ul><li>root</li></ul>"}
+        blips = {"t1:b%d" % i: {"_id": "t1:b%d" % i, "type": "blip", "waveId": "t1", "content": "<ul><li>x%d</li></ul>" % i}
+                 for i in range(1200)}
+        alld = dict(blips, t1=topic)
+
+        class FakeCouch:
+            def __init__(self):
+                self.fields_seen = []
+
+            def find(self, selector, limit=0, fields=None):
+                self.fields_seen.append(fields)
+                return [{k: d.get(k) for k in (fields or d)} for d in alld.values() if d["type"] == selector["type"]]
+
+        saved, indexed = [], []
+        orig = (indexer.save_state, indexer.index_docs, indexer.index_ids, indexer.delete_ids, indexer.os_, indexer.VALIDATE_BATCH)
+        try:
+            indexer.save_state = lambda st: saved.append(st.get("progress_at"))
+            indexer.index_docs = lambda docs, st: (indexed.extend(docs), len(docs))[1]
+            indexer.index_ids = lambda: set()
+            indexer.delete_ids = lambda ids: 0
+            indexer.os_ = lambda m, p, body=None, **k: {"count": len(indexed)} if "_count" in p else {"hits": {"hits": []}}
+            indexer.VALIDATE_BATCH = 300
+            couch, st = FakeCouch(), {}
+            indexer.validate(couch, FakeDocs(alld), st)
+        finally:
+            (indexer.save_state, indexer.index_docs, indexer.index_ids, indexer.delete_ids, indexer.os_, indexer.VALIDATE_BATCH) = orig
+        self.assertTrue(all(f for f in couch.fields_seen))            # the full-database scans ask for a few fields only
+        self.assertEqual(len(indexed), 300)                           # bounded per pass
+        self.assertEqual(st["validation"]["missing_left"], 1201 - 300)  # the rest is reported, not dropped
+        self.assertFalse(st["validation"]["ok"])
+        self.assertGreaterEqual(len([x for x in saved if x]), 6)      # heartbeat during the scan and the repair
