@@ -273,9 +273,35 @@ export function SearchHelp({ onClose }: { onClose: () => void }) {
     <div className="search-help" role="dialog" aria-label="Search help" data-testid="search-help">
       <button type="button" className="search-help-close" aria-label="Close" onClick={onClose}>×</button>
       <div className="search-help-title">How to search</div>
+      <div className="search-help-modes" data-testid="search-help-modes">
+        <div className="search-help-subtitle">Modes (the switch above the results)</div>
+        <div className="search-help-mode">
+          <b>Words</b>: exact words in any form, fast.
+          <ul>
+            <li><code>mobilisation</code> also finds mobilised, mobilising; <code>мобілізація</code> also finds мобілізацію</li>
+            <li><code>"zero sense"</code> the exact phrase</li>
+            <li><code>drone NEAR/3 refinery</code></li>
+            <li><code>author:Liliia after:2026-11-01 PASP</code></li>
+          </ul>
+          <span className="search-help-misses">Misses: the same idea in other words or another language.</span>
+        </div>
+        <div className="search-help-mode">
+          <b>Meaning</b>: blips about what you typed, even with no shared words, about 1 to 2 s.
+          <ul>
+            <li><code>draft law on mobilisation</code> finds the Ukrainian blip "Законопроєкт про мобілізацію…"</li>
+            <li><code>the model wrongly marked a strike report as irrelevant</code></li>
+            <li><code>why does the search feel slow</code></li>
+          </ul>
+          <span className="search-help-misses">Weak on single words, names and codes (<code>кіт</code> alone, <code>T3</code>).</span>
+        </div>
+        <div className="search-help-mode">
+          <b>Both</b> (default): word matches at once, meaning matches added a moment later, marked "related by meaning". Example: <code>land reform</code>.
+        </div>
+        <div className="search-help-note">Tip: Both when unsure; Words for an exact phrase, name or code; Meaning for a vague memory. Quotes, AND/OR/NOT, NEAR and filters like author: always run as Words.</div>
+        <div className="search-help-subtitle">Operators</div>
+      </div>
       <table>
         <tbody>
-          <tr><td><b>Words</b> / <b>Meaning</b> / <b>Both</b></td><td>the switch above the results: Words finds the words in any form (fastest); Meaning finds blips about the same thing, also in another language; Both shows the word matches at once and then adds blips related by meaning</td></tr>
           <tr><td><code>land reform</code></td><td>plain words: matches the words in any form; with Meaning or Both also blips about the same thing in English, Russian or Ukrainian</td></tr>
           <tr><td><code>"active learning"</code></td><td>the exact phrase</td></tr>
           <tr><td><code>a AND b</code>, <code>a OR b</code>, <code>NOT a</code>, <code>-a</code></td><td>combine; brackets group: <code>(scrap* OR crawl*) AND Integrum</code></td></tr>

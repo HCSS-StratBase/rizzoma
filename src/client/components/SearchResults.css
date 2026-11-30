@@ -200,3 +200,10 @@ a.search-result-item.search-hit {
   color: #8ea0b2;
   font-style: italic;
 }
+
+/* Modes section of the search help (30 Nov 2026) */
+.search-help-subtitle { font-weight: bold; font-size: 12px; margin: 8px 0 4px; color: #2a4a6b; }
+.search-help-mode { font-size: 12px; line-height: 1.4; margin: 0 0 6px; }
+.search-help-mode ul { margin: 2px 0 2px 16px; padding: 0; }
+.search-help-mode li { margin: 1px 0; overflow-wrap: anywhere; }
+.search-help-misses { color: #6b7785; }
