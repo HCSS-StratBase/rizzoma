@@ -1970,3 +1970,13 @@
 .gadget-poll-option-votable.is-mine { background: #e6fcf5; border-color: #20c997; }
 .gadget-poll-option-votable.is-mine .gadget-poll-label::after { content: ' \2713  your vote'; font-size: 11px; font-weight: 700; color: #099268; }
 .gadget-poll-note { position: relative; margin-top: 8px; font-size: 12px; color: #b42318; }
+
+/* The last word of a label and its [+] stay on one line (lib/threadMarkerGlue.ts); content that opens under a
+   marker wraps normally again. */
+.thread-glue {
+  white-space: nowrap;
+}
+.thread-glue .blip-thread-host,
+.thread-glue .inline-child-blip {
+  white-space: normal;
+}

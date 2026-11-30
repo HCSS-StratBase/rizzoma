@@ -12,6 +12,7 @@ import '../editor/extensions/BlipThread.css';
 import { LatexSpan } from './LatexSpan';
 import { PollReadCard } from './PollReadCard';
 import { sanitizeRichHtml } from '../../lib/sanitizeRichHtml';
+import { glueThreadMarkers } from '../../lib/threadMarkerGlue';
 import {
   formatTaskDate,
   loadTaskCompletionSnapshot,
@@ -178,6 +179,8 @@ export function renderInlineHtml(opts: InlineHtmlRenderOptions): ReactNode {
   // text-offset that would drift after parent edits.
   const container = document.createElement('div');
   container.innerHTML = sanitizeRichHtml(html);
+  // keep each [+] on the line of the word before it (see lib/threadMarkerGlue.ts)
+  glueThreadMarkers(container, '.blip-thread-marker');
 
   // Track which markers are expanded and need a child placed after their block parent.
   // We walk the DOM and emit React nodes. When a block parent (li/p) finishes, if any

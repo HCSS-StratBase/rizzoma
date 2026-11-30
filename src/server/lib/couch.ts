@@ -190,6 +190,13 @@ export async function updateDoc<T extends { _id?: string; _rev?: string }>(doc: 
   return httpJson<{ ok: boolean; id: string; rev: string }>('PUT', url, doc, header, timeoutMs);
 }
 
+/** Writes many documents in one request (CouchDB _bulk_docs). Per-document errors come back in the result. */
+export async function bulkDocs(docs: any[], timeoutMs?: number) {
+  const { base, header } = buildAuth(config.couchDbUrl);
+  const url = `${base}/${encodeURIComponent(config.couchDbName)}/_bulk_docs`;
+  return httpJson<Array<{ ok?: boolean; id: string; rev?: string; error?: string; reason?: string }>>('POST', url, { docs }, header, timeoutMs);
+}
+
 export async function deleteDoc(id: string, rev: string) {
   const { base, header } = buildAuth(config.couchDbUrl);
   const u = new URL(`${base}/${encodeURIComponent(config.couchDbName)}/${encodeURIComponent(id)}`);

@@ -230,3 +230,12 @@
 .rizzoma-native-mode .blip-container.edit-mode > .native-blip-meta { display: none; }
 
 .rizzoma-native-mode .blip-container > .native-blip-meta .blip-author-date { font-size: 11px; }
+
+/* The last word of a label and its [+] stay on one line (lib/threadMarkerGlue.ts); the thread's child blips,
+   which open inside the same span, wrap normally again. */
+.rizzoma-native-mode .thread-glue {
+  white-space: nowrap;
+}
+.rizzoma-native-mode .thread-glue .js-blips-container {
+  white-space: normal;
+}
