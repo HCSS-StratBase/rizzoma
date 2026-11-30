@@ -1980,3 +1980,63 @@
 .thread-glue .inline-child-blip {
   white-space: normal;
 }
+
+/* ============================================================
+ * PHONE READING WIDTH (30 Nov 2026, SDS: nested blips one word wide on a 390 px phone).
+ * Measured on production at 390 px (PASP, Liliia's blip at depth 5): every nested blip kept a
+ * 138 px right reservation for its avatar column (.blip-main-content 46 + .blip-text 48 + the
+ * list item's 44), so the text column of that blip was 58 px wide while its box was 154 px.
+ * On a phone the avatar and date go on a small line of their own above the blip's first line,
+ * the right reservations drop to zero, and each level costs a few pixels instead of ~29.
+ * Desktop (> 600 px) is untouched.
+ * ============================================================ */
+@media (max-width: 600px) {
+  .inline-child-expanded .blip-text,
+  .rizzoma-parity .inline-child-expanded .blip-text {
+    padding-right: 0 !important;
+  }
+  .inline-child-expanded .blip-view-mode > .blip-content-row > .blip-main-content,
+  .rizzoma-parity .inline-child-expanded .blip-view-mode > .blip-content-row > .blip-main-content {
+    padding-right: 0 !important;
+  }
+  .topic-content-view .inline-child-expanded li,
+  .inline-child-expanded .blip-text li {
+    padding-right: 0 !important;
+    --li-reserve: 0px;
+  }
+  .inline-child-expanded .blip-content-row,
+  .rizzoma-parity .inline-child-expanded .blip-content-row {
+    flex-wrap: wrap !important;
+  }
+  .inline-child-expanded .blip-view-mode > .blip-content-row > .blip-contributors-info,
+  .inline-child-expanded .blip-contributors-info,
+  .inline-child-expanded .blip-container.nested-blip .blip-contributors-info,
+  .rizzoma-parity .inline-child-expanded .blip-container.nested-blip .blip-contributors-info,
+  .rizzoma-parity .inline-child-expanded .blip-view-mode > .blip-content-row > .blip-contributors-info {
+    position: static !important;
+    order: -1 !important;
+    width: 100% !important;
+    flex-direction: row !important;
+    justify-content: flex-end !important;
+    align-items: center !important;
+    gap: 6px !important;
+    min-width: 0 !important;
+  }
+  /* First level: the box opens under a topic-root line, whose list item keeps its 44 px badge reservation and whose
+     text column keeps the root avatar's 46 px; the box reaches over both, as on desktop (-54 px) but further. */
+  .topic-content-view .inline-child-expanded,
+  .rizzoma-parity .topic-content-view .inline-child-expanded {
+    margin-right: -84px !important;
+  }
+  /* Deeper levels: a child box reaches the right edge of its parent's content, no wider and no narrower. */
+  .inline-child-expanded .blip-view-mode > .blip-content-row > .blip-main-content .blip-text li > .inline-child-expanded,
+  .rizzoma-parity .inline-child-expanded .blip-view-mode > .blip-content-row > .blip-main-content .blip-text li > .inline-child-expanded {
+    margin-right: 0 !important;
+  }
+  .inline-child-expanded > .blip-container {
+    padding: 4px 6px 4px 4px !important;
+  }
+  .inline-child-expanded .blip-text li {
+    padding-left: 10px !important;
+  }
+}
