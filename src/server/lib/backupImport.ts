@@ -221,8 +221,13 @@ export function planBlips(topicId: string, parsed: ParsedTopic) {
   return { planned, rootChildIds };
 }
 
+// The [+] stays on the line of the word before it, as in the original (whose export has no space there): a plain
+// space before the marker let it wrap onto a line of its own (SDS, 30 Nov 2026), so it becomes a no-break space.
+const keepMarkerWithWord = (html: string): string =>
+  html.replace(/(\S)[ \t\n]*(<span class="blip-thread-marker")/g, '$1&nbsp;$2');
+
 const withMarkers = (html: string, childIds: string[][], uploads: Map<number, string>, fileNames: string[]): string =>
-  html
+  keepMarkerWithWord(html
     .replace(/(\d+)/g, (_m, code) => {
       const c = Number(code); const id = childIds[Math.floor(c / 1000)]?.[c % 1000];
       return id ? `<span class="blip-thread-marker" data-blip-thread="${id}">+</span>` : '';
@@ -230,7 +235,7 @@ const withMarkers = (html: string, childIds: string[][], uploads: Map<number, st
     .replace(/(\d+)/g, (_m, i) => {
       const u = uploads.get(Number(i)); const name = fileNames[Number(i)] || 'image';
       return u ? `<img src="${escAttr(u)}" alt="${escAttr(name)}">` : `<em>[Image from the original Rizzoma, not stored: ${esc(name)}]</em>`;
-    });
+    }));
 
 export async function importParsedTopic(parsed: ParsedTopic, deps: ImportDeps, opts: ImportOptions = {}): Promise<ImportReport> {
   const now = opts.now ?? Date.now();
