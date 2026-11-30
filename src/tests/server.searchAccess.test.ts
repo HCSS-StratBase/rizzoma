@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Access is decided by the app's own rules: a person who is not a member of private topic "secret-topic"
-// may only search the topics buildAccessibleTopicSelector returns, and every result is checked again.
+// may only search the topics listReadableTopicIds returns, and every result is checked again.
 vi.mock('../server/lib/access.js', () => ({
-  buildAccessibleTopicSelector: vi.fn(async () => ({ type: 'topic', _id: { $in: ['open-topic'] } })),
+  listReadableTopicIds: vi.fn(async (identity: any) => (identity?.id ? ['open-topic'] : [])),
   resolveWaveAccess: vi.fn(async (waveId: string) => ({ canRead: waveId === 'open-topic' })),
 }));
 vi.mock('../server/lib/couch.js', () => ({
@@ -14,7 +14,7 @@ vi.mock('../server/lib/couch.js', () => ({
   getDoc: vi.fn(async () => null),
 }));
 
-import { clearSearchAccessCache, runSearch } from '../server/search/searchService';
+import { clearEmbeddingCache, clearSearchAccessCache, runSearch } from '../server/search/searchService';
 
 type Sent = { url: string; body: any };
 let sent: Sent[] = [];
@@ -30,6 +30,7 @@ function hit(topic: string, id: string, text: string) {
 
 beforeEach(() => {
   clearSearchAccessCache();
+  clearEmbeddingCache();
   sent = [];
   global.fetch = vi.fn(async (url: any, init?: any) => {
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
@@ -142,5 +143,46 @@ describe('search access', () => {
       const r = await runSearch({ q: 'draft law on mobilisation', identity: { id: 'x' }, limit: 20, offset: 0 });
       expect(r.results.some((x) => x.blipId === 'open-topic:uk'), `rerank ${rr} score ${vecScore}`).toBe(shown);
     }
+  });
+
+  it('mode words runs only the keyword engine; mode meaning skips the word list but keeps the counts', async () => {
+    const words = await runSearch({ q: 'budget', identity: { id: 'x' }, limit: 20, offset: 0, mode: 'words' });
+    expect(words.mode).toBe('keyword');
+    expect(sent.some((s) => s.url.endsWith('/embed'))).toBe(false);
+    sent = [];
+    const meaning = await runSearch({ q: 'budget', identity: { id: 'x' }, limit: 20, offset: 0, mode: 'meaning' });
+    expect(meaning.mode).toBe('meaning');
+    expect(sent.some((s) => s.url.endsWith('/embed'))).toBe(true);
+    // the keyword engine is asked for counts only (size 0), never for a word list
+    const kw = sent.filter((s) => s.url.includes('/_search') && !s.body?.query?.bool?.must?.[0]?.nested);
+    expect(kw.length).toBe(1);
+    expect(kw[0].body.size).toBe(0);
+    expect(meaning.wordMatches).toBe(2);
+    expect(meaning.results.every((r) => r.matchedBy === 'meaning')).toBe(true);
+    expect(JSON.stringify(meaning.results)).not.toContain('secret');
+  });
+
+  it('operators force the word engine even when meaning is asked for', async () => {
+    const r = await runSearch({ q: '"budget"', identity: { id: 'x' }, limit: 20, offset: 0, mode: 'meaning' });
+    expect(r.mode).toBe('keyword');
+    expect(sent.some((s) => s.url.endsWith('/embed'))).toBe(false);
+  });
+
+  it('the query embedding is computed once for the same words', async () => {
+    await runSearch({ q: 'budget', identity: { id: 'x' }, limit: 20, offset: 0 });
+    await runSearch({ q: 'budget', identity: { id: 'x' }, limit: 20, offset: 20 });
+    await runSearch({ q: 'budget', identity: { id: 'x' }, limit: 20, offset: 0, mode: 'meaning' });
+    expect(sent.filter((s) => s.url.endsWith('/embed'))).toHaveLength(1);
+  });
+
+  it('a request the browser abandoned does not go on to the re-ranker', async () => {
+    const ctrl = new AbortController();
+    const f = global.fetch as any;
+    global.fetch = vi.fn(async (url: any, init?: any) => {
+      if (String(url).includes('/_search')) ctrl.abort();
+      return f(url, init);
+    }) as any;
+    await runSearch({ q: 'budget', identity: { id: 'x' }, limit: 20, offset: 0, signal: ctrl.signal }).catch(() => undefined);
+    expect(sent.some((s) => s.url.endsWith('/rerank'))).toBe(false);
   });
 });

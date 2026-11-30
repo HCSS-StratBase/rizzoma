@@ -18,6 +18,7 @@ import {
   activatePendingOwnEntry,
   buildAccessibleTopicSelector,
   identityFromRequest,
+  listReadableTopicIds,
   normalizeSharingPolicy,
   requireWaveAccess,
 } from '../lib/access.js';
@@ -270,7 +271,11 @@ router.get('/', noStore, async (req, res): Promise<void> => {
   try {
     // Prefer modern topics docs via Mango query; create minimal index for sort
     const identity = identityFromRequest(req);
-    const selector: any = await buildAccessibleTopicSelector(identity, myOnly);
+    // All topics: the readable ids are resolved through indexes and the list query names them, because a
+    // `$or` selector cannot use an index and scanned the whole database (14 s per page on 30 Nov 2026).
+    const selector: any = myOnly
+      ? await buildAccessibleTopicSelector(identity, true)
+      : { type: 'topic', updatedAt: { $gt: null }, _id: { $in: await listReadableTopicIds(identity) } };
 
     let topics: Array<{ id: string | undefined; title: string; createdAt: number; updatedAt?: number }> = [];
     let hasMore = false;
