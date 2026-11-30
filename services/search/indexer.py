@@ -304,22 +304,37 @@ def build_doc(d, docs):
 
 
 def index_docs(search_docs, st):
-    """Embed and bulk-index. Returns number indexed."""
+    """Embed and bulk-index. Returns number indexed. The passages of all documents are embedded together in calls
+    of 32, so a batch of changes costs a few embedding calls instead of one call per blip (bulk imports)."""
     if not search_docs:
         return 0
-    lines = []
+    prepared, all_passages = [], []
     for sd in search_docs:
         doc = dict(sd)
         doc_id = doc.pop("_id")
         try:
             ps = passages_for(doc["topic_title"], doc["path"], doc["text"])
-            vecs = embed(ps)
-            doc["passages"] = [{"n": i, "vec": v} for i, v in enumerate(vecs)]
-            doc["embed_pending"] = False
         except Exception as e:  # noqa: BLE001 - keyword search must not wait for the embedding service
+            ps = None
+            st["last_embed_error"] = type(e).__name__
+        start = len(all_passages)
+        if ps is not None:
+            all_passages.extend(ps)
+        prepared.append((doc_id, doc, ps, start))
+    vecs = None
+    if all_passages:
+        try:
+            vecs = embed(all_passages)
+        except Exception as e:  # noqa: BLE001 - keyword search must not wait for the embedding service
+            st["last_embed_error"] = type(e).__name__
+    lines = []
+    for doc_id, doc, ps, start in prepared:
+        if ps is not None and (vecs is not None or not ps):
+            doc["passages"] = [{"n": i, "vec": v} for i, v in enumerate((vecs or [])[start:start + len(ps)])]
+            doc["embed_pending"] = False
+        else:
             doc["passages"] = []
             doc["embed_pending"] = True
-            st["last_embed_error"] = type(e).__name__
         lines.append(json.dumps({"index": {"_index": INDEX, "_id": doc_id}}))
         lines.append(json.dumps(doc, ensure_ascii=False))
     res = os_("POST", "/_bulk", "\n".join(lines) + "\n", timeout=300, ndjson=True)
@@ -444,7 +459,8 @@ def sweep_pending(docs, st, limit=32):
 
 
 # ------------------------------------------------------------------------------------------------ main loop
-def handle_change(ch, couch, docs, st):
+def handle_change(ch, couch, docs, st, pending=None):
+    """pending: when given, blip documents are collected there and indexed by the caller in one batch."""
     doc_id = ch["id"]
     if doc_id.startswith("_design/"):
         return
@@ -478,6 +494,8 @@ def handle_change(ch, couch, docs, st):
         if sd is None:
             delete_ids([doc_id])
             st["deleted"] = st.get("deleted", 0) + 1
+        elif pending is not None:
+            pending.append(sd)
         else:
             st["indexed"] = st.get("indexed", 0) + index_docs([sd], st)
 
@@ -518,12 +536,21 @@ def main():
                                  urllib.request.quote(str(st.get("last_seq") or "0"), safe=""))),
                 timeout=70,
             )
+            pending = []
             for k, ch in enumerate(res.get("results", [])):
-                handle_change(ch, couch, docs, st)
+                if ch.get("deleted") or ((ch.get("doc") or {}).get("type") == "topic"):
+                    # a topic change or a deletion may touch documents collected so far: index those first
+                    st["indexed"] = st.get("indexed", 0) + index_docs(pending, st)
+                    pending = []
+                handle_change(ch, couch, docs, st, pending)
+                if len(pending) >= 50:
+                    st["indexed"] = st.get("indexed", 0) + index_docs(pending, st)
+                    pending = []
                 st["records_processed"] = st.get("records_processed", 0) + 1
                 if k % 20 == 19:
                     st["progress_at"] = time.time()
                     save_state(st)  # heartbeat inside a large batch (last_seq is only advanced after the batch)
+            st["indexed"] = st.get("indexed", 0) + index_docs(pending, st)
             if res.get("results"):
                 os_("POST", "/%s/_refresh" % ALIAS)
                 st["progress_at"] = time.time()
