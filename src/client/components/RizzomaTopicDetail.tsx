@@ -898,6 +898,9 @@ function RizzomaTopicDetailState({
     }
   }, [loadingStateKey]);
 
+  /** one automatic retry per topic after a load that failed in the browser */
+  const autoRetriedRef = useRef(false);
+  useEffect(() => { autoRetriedRef.current = false; }, [id]);
   const load = useCallback(async (force = false, fromSocket = false): Promise<void> => {
     // Get or create global state for this owner + topic pair.
     const loadingState = getLoadingState();
@@ -1062,6 +1065,7 @@ function RizzomaTopicDetailState({
         //   try { await unreadStateRef.current.refresh(); } catch {}
         // }
         setError(null);
+        autoRetriedRef.current = false;
         if (staleAgainstLocalWrites) {
           // The answer predates this tab's own newest write: converge with one more reload that starts after it.
           setTimeout(() => window.dispatchEvent(new CustomEvent('rizzoma:refresh-topics')), 700);
@@ -1077,13 +1081,23 @@ function RizzomaTopicDetailState({
           setError('Failed to load topic');
         }
       }
-    } catch {
+    } catch (err) {
       // The response may have failed after an auth transition or mid-page
       // revocation. The error UI already replaces the topic; erase the backing
       // private state too so Retry can only repopulate it through a fresh,
       // access-checked response.
+      // 30 Nov 2026: Liliia saw "Failed to load topic" opening an imported topic from a search result while
+      // her browser had several 40 s searches and 19 s topic-list requests open (the server answered every
+      // topic request with 200 in 10-300 ms, so the failure was in the browser). Say what failed, and try once
+      // more by itself before showing the error.
+      console.error('[topic-load] failed', err);
       clearLoadedTopicState();
-      setError('Failed to load topic');
+      if (!autoRetriedRef.current) {
+        autoRetriedRef.current = true;
+        window.setTimeout(() => { void load(true); }, 1500);
+      } else {
+        setError('Failed to load topic');
+      }
     } finally {
       state.isLoading = false;
       state.lastCompleteTime = Date.now();

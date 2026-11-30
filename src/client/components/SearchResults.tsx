@@ -152,6 +152,11 @@ export function SearchResults({ query, isAuthed }: { query: string; isAuthed?: b
     inFlight.current = ctrl;
     setLoading(true);
     setRefining(false);
+    if (offset === 0) {
+      // a new query or mode: never leave the previous query's results on screen while waiting
+      setItems([]);
+      setData(null);
+    }
     const effective: SearchMode | 'all-words' = keywordOnly ? 'all-words' : mode;
     if (effective === 'both' && offset === 0) {
       // progressive: word matches at once, then the fused list after a short pause
