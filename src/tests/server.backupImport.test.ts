@@ -157,6 +157,14 @@ describe('backup import: writing', () => {
     expect(again.readMarkers).toBe(0);                                      // existing markers are left alone
   });
 
+  it('the [+] marker is glued to the word before it with a no-break space, so it never wraps onto a line of its own', async () => {
+    const { store, deps } = memoryDeps();
+    await importParsedTopic(parseBackupHtml(FIXTURE), deps, { now: 9 });
+    const html: string = store.get(`${ID}:bi0`).content;
+    expect(html).toMatch(/&nbsp;<span class="blip-thread-marker"/);
+    expect(html).not.toMatch(/ <span class="blip-thread-marker"/);
+  });
+
   it('a dry run writes nothing', async () => {
     const { store, stored, deps } = memoryDeps();
     const r = await importParsedTopic(parseBackupHtml(FIXTURE), deps, { dryRun: true });
