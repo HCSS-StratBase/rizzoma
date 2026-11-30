@@ -7,8 +7,9 @@
  *   node scripts/refresh-rizzoma-imports.mjs [--dry-run] [--ids id1,id2] [--state-dir /var/lib/rizzoma-refresh]
  *
  * The topic set is fixed: <state-dir>/topics.json (the 100 RuBase topics of the 30 Nov import); nothing is added.
- * Per topic the logic is src/server/lib/backupRefresh.ts (baseline on first run, skip on local edits, refuse on
- * any doubt, new blips unread). This file is the orchestrator around it:
+ * Per topic the logic is src/server/lib/backupRefresh.ts (baseline on first run; MERGE: new and upstream-changed
+ * replies arrive unread, edits made here are kept, a blip changed on both sides keeps this app's version and gets
+ * the original's version as a marked reply (listed in `conflicts`); refuse on misaligned backups). This file is the orchestrator around it:
  *   - am I alive?  state.json with status, phase, current topic and updated_at, written at every step;
  *   - is my output good?  backup freshness checked first (no writes on a stale or half-written backup); each
  *     topic validated before its writes; topic state saved only after a verified write;
@@ -37,8 +38,8 @@ const writeJson = (p, v) => { const t = `${p}.tmp`; fs.writeFileSync(t, JSON.str
 const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
 
 const st = { status: 'running', dry: DRY, pid: process.pid, started_at: new Date().toISOString(), phase: 'preflight', current: null,
-  counts: { total: 0, baseline: 0, refreshed: 0, unchanged: 0, skipped: 0, refused: 0, failed: 0, newBlips: 0, changedBlips: 0, readMarkersCleared: 0 },
-  skipped: [], refused: [], failed: [], refreshed: [] };
+  counts: { total: 0, baseline: 0, refreshed: 0, unchanged: 0, skipped: 0, refused: 0, failed: 0, newBlips: 0, changedBlips: 0, readMarkersCleared: 0, conflicts: 0, keptLocal: 0, goneFromOriginal: 0 },
+  skipped: [], refused: [], failed: [], refreshed: [], conflicts: [], gone: [] };
 const beat = (extra = {}) => { Object.assign(st, extra, { updated_at: new Date().toISOString() }); writeJson(`${STATE}/state.json`, { ...st, last_success: prev?.last_success ?? null }); };
 const prev = readJson(`${STATE}/state.json`);
 
@@ -131,7 +132,10 @@ async function main() {
       st.counts.newBlips += r.newBlips; st.counts.changedBlips += r.changedBlips; st.counts.readMarkersCleared += r.readMarkersCleared;
       if (r.status === 'skipped-local-edits') st.skipped.push({ id: t.id, reason: r.reason, edits: r.localEdits });
       if (r.status === 'refused') st.refused.push({ id: t.id, reason: r.reason });
-      if (r.status === 'refreshed') st.refreshed.push({ id: t.id, newBlips: r.newBlips, changedBlips: r.changedBlips });
+      if (r.status === 'refreshed') st.refreshed.push({ id: t.id, newBlips: r.newBlips, changedBlips: r.changedBlips, conflicts: (r.conflicts || []).length, keptLocal: r.keptLocal || 0 });
+      st.counts.conflicts += (r.conflicts || []).length; st.counts.keptLocal += r.keptLocal || 0; st.counts.goneFromOriginal += (r.goneFromOriginal || []).length;
+      for (const c of r.conflicts || []) st.conflicts.push({ topic: t.id, ...c });
+      if ((r.goneFromOriginal || []).length) st.gone.push({ topic: t.id, ids: r.goneFromOriginal.slice(0, 50) });
       if (r.state && !DRY) writeJson(`${STATE}/topics/${t.id}.json`, r.state);
     } catch (e) {
       st.counts.failed++; st.failed.push({ id: t.id, error: String(e?.message || e).slice(0, 400) });
@@ -143,7 +147,7 @@ async function main() {
     last_success: status === 'ok' && !DRY ? new Date().toISOString() : (prev?.last_success ?? null) };
   writeJson(`${STATE}/state.json`, done);
   writeJson(`${STATE}/runs/${done.started_at.replace(/[:.]/g, '-')}${DRY ? '.dry' : ''}.json`, done);
-  console.log(JSON.stringify({ status, dry: DRY, counts: done.counts, refused: done.refused, skipped: done.skipped.map((s) => s.id), failed: done.failed }));
+  console.log(JSON.stringify({ status, dry: DRY, counts: done.counts, refused: done.refused, conflicts: done.conflicts, refreshed: done.refreshed, gone: done.gone, failed: done.failed }));
   return status === 'ok' ? 0 : 1;
 }
 
