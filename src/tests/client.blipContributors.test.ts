@@ -56,3 +56,12 @@ describe('a blip put back by the reload overlay keeps its own author too', () =>
     expect(loaded.get('w:b')!.contributors).toEqual([guest]);
   });
 });
+
+describe('imported blips carry the original picture', () => {
+  it('uses the blip author picture when the account here has none, and keeps an existing one', () => {
+    const plain = { id: 'u-l', email: 'l@x.org', name: 'Liliia', role: 'editor' } as any;
+    const withPic = { ...plain, id: 'u-p', avatar: '/own.png' } as any;
+    expect(contributorsForAuthor('u-l', 'Liliia', [plain], 'https://lh3.googleusercontent.com/a/l')[0]!.avatar).toBe('https://lh3.googleusercontent.com/a/l');
+    expect(contributorsForAuthor('u-p', 'P', [withPic], 'https://lh3.googleusercontent.com/a/p')[0]!.avatar).toBe('/own.png');
+  });
+});

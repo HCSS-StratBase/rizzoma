@@ -545,10 +545,11 @@ router.get('/:id', async (req, res): Promise<void> => {
       content: doc.content,
       createdAt: doc.createdAt,
       updatedAt: doc.updatedAt,
+      ...((doc as any).rootUpdatedAt ? { rootUpdatedAt: (doc as any).rootUpdatedAt } : {}),
       yjsGeneration: yjsGenerationOf(doc.yjsGeneration),
       authorId: doc.authorId,
       authorName,
-      authorAvatar,
+      authorAvatar: authorAvatar || (doc as any).rootAuthorAvatar,
       sectionAttribution: sectionAttributionHydrated,
       sharing: normalizeSharingPolicy(doc),
       permissions: {
@@ -733,6 +734,8 @@ router.patch('/:id', requireAuth, csrfProtect(), async (req, res): Promise<void>
         sectionAttribution: nextSectionAttribution,
         updatedAt: nowPatch,
       };
+      // an imported topic shows its root's original date until the root is really edited
+      if (contentChanged) delete (next as any).rootUpdatedAt;
       const r = await updateDoc(next as any);
       if (references) await reconcileStoredContentReferences(id, id, references, req.user!);
       return { r, next, changed: titleChanged || contentChanged };

@@ -183,6 +183,9 @@ export type ImportOptions = {
    *  an author without an account keeps the name on the blip and the canonical id (so a later sign-in with that
    *  e-mail owns the blips), but gains no access to the topic. Used for bulk imports of real topics. */
   accountsOnly?: boolean;
+  /** Mark every imported blip as read for the topic's participants (the export holds no read state), so an import
+   *  does not flood people with green markers for history they had already read in the original. */
+  markRead?: boolean;
   dryRun?: boolean;
   now?: number;
 };
@@ -192,6 +195,7 @@ export type ImportReport = {
   topic: 'created' | 'updated' | 'unchanged' | 'dry-run';
   users: { matched: Array<{ email: string; id: string }>; placeholders: Array<{ email: string; name: string; id: string }>; withoutAccount: Array<{ email: string; name: string; id: string }> };
   participants: Array<{ email: string; role: string }>;
+  readMarkers: number;
   files: { stored: number; missingInBackup: number; list: ImportedFile[] };
   stats: ParseStats; parsedTimes: { with: number; without: number };
 };
@@ -235,7 +239,7 @@ export async function importParsedTopic(parsed: ParsedTopic, deps: ImportDeps, o
   const dry = !!opts.dryRun;
   const report: ImportReport = {
     topicId, title, dryRun: dry, blips: { planned: 0, created: 0, updated: 0, unchanged: 0 }, topic: 'dry-run',
-    users: { matched: [], placeholders: [], withoutAccount: [] }, participants: [], files: { stored: 0, missingInBackup: 0, list: [] }, stats: parsed.stats, parsedTimes: { with: 0, without: 0 },
+    users: { matched: [], placeholders: [], withoutAccount: [] }, participants: [], readMarkers: 0, files: { stored: 0, missingInBackup: 0, list: [] }, stats: parsed.stats, parsedTimes: { with: 0, without: 0 },
   };
 
   const upsert = async (doc: any): Promise<'created' | 'updated' | 'unchanged'> => {
@@ -307,7 +311,10 @@ export async function importParsedTopic(parsed: ParsedTopic, deps: ImportDeps, o
   if (rootReply) {
     const f = await resolveFiles(rootReply, topicId); rootFiles = f.list;
     rootHtml = withMarkers(rootReply.html, rootChildIds, f.uploads, f.names)
-      .replace(/^<p>([^<]*)<\/p>/, (m, t: string) => t.trim() === esc(parsed.title) ? '' : m);
+      .replace(/^<p>([^<]*)<\/p>/, (m, t: string) => t.trim() === esc(parsed.title) ? '' : m)
+      // an empty paragraph left before the first list would become an empty top-level bullet with the real
+      // top-level bullets nested under it (seen on the PASP topic, 30 Nov 2026)
+      .replace(/^(?:\s*<p>(?:\s|&nbsp;|<br\s*\/?>)*<\/p>)+\s*/, '');
   }
   for (const p of planned) {
     const { uploads, names, list } = await resolveFiles(p.reply, p.id);
@@ -316,7 +323,8 @@ export async function importParsedTopic(parsed: ParsedTopic, deps: ImportDeps, o
       _id: p.id, type: 'blip', waveId: topicId, parentId: p.parentId,
       content: ensureBlbHtml(withMarkers(p.reply.html, p.childIds, uploads, names)),
       createdAt: created, updatedAt: created, yjsGeneration: 0,
-      authorId: uid(p.reply.author), authorName: p.reply.author.name, deleted: false, isFoldedByDefault: true,
+      authorId: uid(p.reply.author), authorName: p.reply.author.name, ...(p.reply.author.avatar ? { authorAvatar: p.reply.author.avatar } : {}),
+      deleted: false, isFoldedByDefault: true,
       importedFrom: { source: 'rizzoma.com backup', originalTopicId: parsed.originalTopicId, originalTime: p.reply.tsRaw, originalAuthorEmail: p.reply.author.email },
       ...(list.length ? { importedFiles: list } : {}),
     });
@@ -326,6 +334,10 @@ export async function importParsedTopic(parsed: ParsedTopic, deps: ImportDeps, o
   const t = await upsert({
     _id: topicId, type: 'topic', title, content: ensureTopicBlbHtml(title, rootHtml),
     authorId: topicAuthorId, createdAt: firstTs, updatedAt: lastTs, yjsGeneration: 0,
+    // the root blip shows its own last edit and its author's picture, as in the original; updatedAt stays the
+    // topic's latest activity (the topic list sorts by it)
+    ...(rootReply?.createdAt ? { rootUpdatedAt: rootReply.createdAt } : {}),
+    ...(rootReply?.author.avatar ? { rootAuthorAvatar: rootReply.author.avatar } : {}),
     shareLevel: 'private', allowComments: false, allowEdits: false,
     importedFrom: { source: 'rizzoma.com backup', originalTopicId: parsed.originalTopicId, rootFiles },
   });
@@ -344,6 +356,17 @@ export async function importParsedTopic(parsed: ParsedTopic, deps: ImportDeps, o
   for (const [userId, r] of roles) {
     report.participants.push({ email: r.email, role: r.role });
     await upsert({ _id: `participant:wave:${topicId}:user:${userId}`, type: 'participant', waveId: topicId, userId, email: r.email, role: r.role, invitedAt: r.at, acceptedAt: r.at, status: 'accepted' });
+  }
+  if (opts.markRead) {
+    // same document shape and deterministic id as src/server/lib/readMarkers.ts; an existing marker is left alone
+    for (const userId of roles.keys()) {
+      for (const pl of planned) {
+        const id = `read:user:${userId}:wave:${topicId}:blip:${pl.id}`;
+        if (await deps.getDoc(id)) continue;
+        if (!dry) await deps.insertDoc({ _id: id, type: 'read', userId, waveId: topicId, blipId: pl.id, readAt: now });
+        report.readMarkers++;
+      }
+    }
   }
   return report;
 }

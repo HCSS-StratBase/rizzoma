@@ -139,6 +139,8 @@ type TopicFull = {
   content?: string;
   createdAt: number;
   updatedAt: number;
+  /** imported topics: the root blip's own last edit in the original (topic.updatedAt is the latest activity) */
+  rootUpdatedAt?: number;
   yjsGeneration?: number;
   authorId: string;
   authorName: string;
@@ -988,6 +990,7 @@ function RizzomaTopicDetailState({
               content: raw.content || '',
               authorId: raw.authorId || '',
               authorName: raw.authorName || 'Unknown',
+              ...(raw.authorAvatar ? { authorAvatar: raw.authorAvatar } : {}),
               createdAt: raw.createdAt || Date.now(),
               updatedAt: raw.updatedAt || raw.createdAt || Date.now(),
               yjsGeneration: raw.yjsGeneration ?? 0,
@@ -1994,7 +1997,7 @@ function RizzomaTopicDetailState({
     authorName: topic.authorName ?? '',
     authorAvatar: topic.authorAvatar || '/s/img/user/anonim.png',
     createdAt: topic.createdAt,
-    updatedAt: topic.updatedAt,
+    updatedAt: topic.rootUpdatedAt ?? topic.updatedAt,
     yjsGeneration: topicYjsGeneration,
     isRead: true,
     permissions: {
