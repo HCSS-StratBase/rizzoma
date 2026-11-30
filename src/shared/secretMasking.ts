@@ -52,6 +52,11 @@ export const SECRET_PATTERNS: SecretPattern[] = [
   },
   // label: value  (Russian / Ukrainian)
   { kind: 'labelled-secret-cyrillic', source: "((?:пароль|пароля|паролем)\\s*[:=–—-]\\s*[\"']?)([^\\s\"'<>,;]{4,})", flags: 'i' },
+  // label, some words, then the value: "New shared VPS Postgres password (role: postgres), rotated 2026-07-17: <value>"
+  // (30 Nov 2026: the plain label pattern missed this and the value showed in a snippet)
+  { kind: 'labelled-password-later', source: "(\\b(?:password|passwd|пароль)\\b[^\\n<>]{0,80}?[:=]\\s*[\"']?)(?=[^\\s\"'<>,;]*\\d)([^\\s\"'<>,;]{8,})", flags: 'i' },
+  // any long random-looking token (upper, lower and digits, 24+ characters), labelled or not
+  { kind: 'random-token', source: "()(\\b(?=[A-Za-z0-9]*[A-Z])(?=[A-Za-z0-9]*[a-z])(?=[A-Za-z0-9]*\\d)[A-Za-z0-9]{24,}\\b)", flags: '' },
 ];
 
 const compiled = SECRET_PATTERNS.map((p) => ({ ...p, re: new RegExp(p.source, `g${p.flags}`) }));

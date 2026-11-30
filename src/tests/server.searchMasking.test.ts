@@ -41,6 +41,17 @@ describe('secret masking for search', () => {
     expect(maskSecrets(s)).toBe(s);
   });
 
+  it('masks a password whose label comes some words before the value, and long random tokens (30 Nov 2026 leak)', () => {
+    const value = ['Q7x', 'Mz', '2026', 'kPw', 'Lr9', 'Tz', 'Ab4', 'Cd', 'Ef9z'].join('');   // assembled at run time
+    const m = maskSecrets(`New shared VPS Postgres password (role: postgres), rotated 2026-07-17: ${value} so services restart`);
+    expect(m).not.toContain(value);
+    expect(m).toContain('rotated 2026-07-17');
+    expect(maskSecrets(`see token ${value} in the log`)).not.toContain(value);
+    // ordinary prose and dates are left alone
+    expect(maskSecrets('The password policy: please ask Hryhorii')).toContain('please ask');
+    expect(maskSecrets('meeting on 2026-07-17: notes')).toBe('meeting on 2026-07-17: notes');
+  });
+
   it('the Python indexer reads exactly the same patterns (services/search/secret_patterns.json)', () => {
     const py = JSON.parse(readFileSync(resolve(process.cwd(), 'services/search/secret_patterns.json'), 'utf8'));
     expect(py.mask).toBe(MASK);
