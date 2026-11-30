@@ -191,6 +191,24 @@ describe('nightly refresh of imported topics', () => {
     expect(w.store.has(`${TID}:bi1`)).toBe(false);
   });
 
+  it('an editor re-save that changes no text is not a local edit: upstream changes still apply, structure is restored', async () => {
+    const w = await imported();
+    const base = await run(w, v1, 1, null);
+    // the editor wraps markers in host spans and uses plain spaces; the topic body comes back nested under an empty bullet
+    const b = w.store.get(`${TID}:bi1`); w.store.set(b._id, { ...b, content: b.content.replace(/&nbsp;/g, ' ').replace('<ul>', '<ul class="x">') });
+    const t = w.store.get(TID);
+    const broken = String(t.content).replace(/<ul>/, '<ul><li><p></p><ul>').replace(/<\/ul>/, '</ul></li></ul>');
+    w.store.set(TID, { ...t, content: broken });
+    const r = await run(w, v1, 2, base.state);                  // nothing new upstream
+    expect(r.conflicts).toEqual([]);
+    expect(r.repaired).toContain(TID);
+    expect(String(w.store.get(TID).content)).not.toContain('<li><p></p><ul>');
+    expect(w.store.get(TID).yjsGeneration).toBe(1);
+    const r2 = await run(w, v2, 3, r.state);                    // upstream changes B: applied, no conflict
+    expect(r2.conflicts).toEqual([]);
+    expect(blipByText(w.store, 'corrected upstream')._id).toBe(`${TID}:bi1`);
+  });
+
   it('refuses a baseline that does not match the app, and a dry run writes nothing', async () => {
     const w = await imported();
     const r = await refreshTopic({ topicId: TID, parsed: parseBackupHtml(html(v2)), seq: flattenBackupJson(json(v2)), snapshotMtime: 1, state: null, deps: w.deps, extraParticipants: extra });
