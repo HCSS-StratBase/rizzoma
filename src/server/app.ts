@@ -6,6 +6,7 @@ import cookieParser from 'cookie-parser';
 import topicsRouter from './routes/topics.js';
 import { config } from './config.js';
 import { couchDbInfo, ensureAllIndexes } from './lib/couch.js';
+import { warmUnreadViews } from './lib/unread.js';
 import path from 'path';
 import authRouter from './routes/auth.js';
 import { requestLogger } from './lib/logger.js';
@@ -177,6 +178,8 @@ server.listen(config.port, config.host, () => {
   console.log(`[server] listening on http://${config.host}:${config.port}`);
   // Ensure CouchDB indexes exist (non-blocking, logged)
   ensureAllIndexes().catch(() => {});
+  // Unread-count views: built in the background; the topic list uses them once ready.
+  void warmUnreadViews();
 });
 
 let shuttingDown = false;

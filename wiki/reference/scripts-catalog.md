@@ -5,14 +5,14 @@ version: 1.0.0
 status: active
 owner: Stephan De Spiegeleire (SDS)
 last_verified: 2026-11-07
-source_branch: feat/hybrid-search
-source_commit: a7c687fa
+source_branch: perf/topic-list-unread
+source_commit: e69dc64f
 generated: true
 ---
 
 # Scripts Catalog
 
-**¶1** □ GENERATED. 257 files in `scripts/`, 75 npm scripts, 10 project hooks in `.claude/hooks/`. Purpose text is each file's own header; `(no header comment...)` means none exists. See [gates and sweeps](../verification/gates-sweeps-and-deployment.md) and [legacy visual parity](../subsystems/legacy-visual-parity.md).
+**¶1** □ GENERATED. 259 files in `scripts/`, 75 npm scripts, 10 project hooks in `.claude/hooks/`. Purpose text is each file's own header; `(no header comment...)` means none exists. See [gates and sweeps](../verification/gates-sweeps-and-deployment.md) and [legacy visual parity](../subsystems/legacy-visual-parity.md).
 
 ## Structure (`Continuant` — `graph TD`)
 
@@ -115,7 +115,7 @@ graph LR
 | `cap:run:android` | `node node_modules/@capacitor/cli/bin/capacitor run android` |
 | `cap:run:ios` | `node node_modules/@capacitor/cli/bin/capacitor run ios` |
 
-## scripts/ (257)
+## scripts/ (259)
 
 | File | Lines | Header / first fact |
 |---|---:|---|
@@ -128,7 +128,7 @@ graph LR
 | `scripts/backup.sh` | 149 | Rizzoma Backup Automation Script |
 | `scripts/build_depth10_fractal.mjs` | 130 | Build a depth-10 fractal in the Try topic via Playwright. |
 | `scripts/build_native_pm.mjs` | 1411 | Build the HTML PM dashboard for the native fractal-render port. |
-| `scripts/build_parity_comparisons.py` | 93 | Build legacy/current side-by-side comparison sheets for the parity gate. |
+| `scripts/build_parity_comparisons.py` | 104 | Current capture by its name, whatever number the sweep gave it. |
 | `scripts/build_try_step_by_step_new.mjs` | 337 | Build a fresh Try topic in the NEW Rizzoma step-by-step via Ctrl+Enter, |
 | `scripts/build_try_topic.mjs` | 158 | Build a "Try" topic on our Rizzoma matching the rizzoma.com Try fractal exactly: |
 | `scripts/build_zoomed_parity_comparisons.py` | 76 | Build true zoomed component-level side-by-side comparison sheets. |
@@ -190,7 +190,7 @@ graph LR
 | `scripts/deep_visual_comparison.py` | 94 | Deep Visual Parity Comparison between Real Legacy Rizzoma and Modern Rizzoma. |
 | `scripts/deploy-updates.sh` | 89 | Automated deployment script for Rizzoma updates |
 | `scripts/deploy-views.js` | 167 | Use built-in fetch (Node 18+) |
-| `scripts/deploy-vps.sh` | 408 | Build an immutable compiled Rizzoma release on the VPS and start it in an |
+| `scripts/deploy-vps.sh` | 480 | Build an immutable compiled Rizzoma release on the VPS and start it in an |
 | `scripts/dump_blip_dom.mjs` | 34 | — |
 | `scripts/explore_live_blip_workflow.cjs` | 156 | — |
 | `scripts/fetch-latest-snapshots.sh` | 49 | — |
@@ -239,7 +239,7 @@ graph LR
 | `scripts/git-hooks/pre-push` | — | — |
 | `scripts/handbuild_acceptance.mjs` | 469 | HAND-BUILD ACCEPTANCE — the gate for ALL Rizzoma fractal work (SDS 2026-07-14). |
 | `scripts/handbuild_depth10.mjs` | 109 | HAND-BUILD a depth-10 fractal on the NEW rizzoma through the REAL UI. |
-| `scripts/import-rizzoma-backup.mjs` | 84 | Admin-only, server-side import of ONE topic from the HTML export of the original rizzoma.com |
+| `scripts/import-rizzoma-backup.mjs` | 86 | Admin-only, server-side import of ONE topic from the HTML export of the original rizzoma.com |
 | `scripts/insert_depth10_spine.mjs` | 123 | Insert a depth-10 spine of blips directly into CouchDB. |
 | `scripts/inspect_screenshot_155148.py` | 27 | Find all blue ribbons (#4ea0f1 -> r ~ 78, g ~ 160, b ~ 241) |
 | `scripts/inspect_tana_nodes.py` | 25 | — |
@@ -269,6 +269,8 @@ graph LR
 | `scripts/probe_native_topdown.mjs` | 30 | top-down: click the FIRST *visible* folded thread's fold button, repeat |
 | `scripts/probe_user_topic.mjs` | 64 | — |
 | `scripts/recover_soft_deleted_blips.py` | 247 | Put the marker before the last </p>; append it when the parent has no paragraph. |
+| `scripts/refresh-rizzoma-imports-check.mjs` | 41 | Watchdog for the nightly refresh of imported topics (rizzoma-import-refresh-check.timer, hourly). |
+| `scripts/refresh-rizzoma-imports.mjs` | 158 | Nightly refresh of the topics imported from the ORIGINAL rizzoma.com backups (SDS, 30 Nov 2026: "next steps: |
 | `scripts/repro-root-ctrl-enter-handoff.mjs` | 71 | REPRODUCTION of an OPEN defect (not a passing gate): after Ctrl+Enter in the TOPIC ROOT editor |
 | `scripts/repro_live_subblip_bug.mjs` | 75 | Reproduce the dead-"+" subblip bug on LIVE master (138-201-62-161.nip.io). |
 | `scripts/repro_nested_ctrl_enter.mjs` | 198 | Reproduce: Ctrl+Enter inside a NESTED blip's editor (not topic root) — user |
@@ -286,7 +288,7 @@ graph LR
 | `scripts/rizzoma_sanity_sweep.mjs` | 323 | Rizzoma sanity sweep — analog of scripts ⁄ visual_sanity_analyze.mjs. |
 | `scripts/search/export-secret-patterns.ts` | 11 | Writes services/search ⁄ secret_patterns.json from src/shared ⁄ secretMasking.ts so the Python indexer masks |
 | `scripts/search/install-vps-search.sh` | 85 | Install or update the Rizzoma search services on the VPS. One-shot, run by a person. |
-| `scripts/search/verify-search-prod.mjs` | 173 | Production check of search as a NON-OWNER (Fractal Tester 1), one-shot, on a private Xvfb display: |
+| `scripts/search/verify-search-prod.mjs` | 179 | Production check of search as a NON-OWNER (Fractal Tester 1), one-shot, on a private Xvfb display: |
 | `scripts/shot_fractal_after.mjs` | 27 | — |
 | `scripts/shot_topic.mjs` | 14 | — |
 | `scripts/start-all.sh` | 105 | Colors for output |
@@ -351,6 +353,7 @@ graph LR
 | `scripts/verify-full-parity-live.mjs` | 205 | — |
 | `scripts/verify-full-parity-live2.mjs` | 187 | — |
 | `scripts/verify-full-parity.mjs` | 173 | — |
+| `scripts/verify-marker-wrap-prod.mjs` | 110 | Production check that every [+] thread marker sits on the line of the word before it (SDS, 30 Nov 2026), as a |
 | `scripts/verify-parity-all.mjs` | 143 | — |
 | `scripts/verify-production-dependencies.cjs` | 70 | — |
 | `scripts/verify-sharing-ui.mjs` | 110 | — |
@@ -360,7 +363,6 @@ graph LR
 | `scripts/verify_drift_fix.mjs` | 138 | Verify (3) — anchorPosition value is no longer used for positioning. |
 | `scripts/verify_single_active_editor.mjs` | 150 | Acceptance verification for fix/single-active-editor on the DEV instance. |
 | `scripts/verify_state_survives_collapse.mjs` | 220 | Verify (b): draft text typed into a child blip's editor SURVIVES the |
-| `scripts/verify_surface4.mjs` | 124 | — |
 | `scripts/viewport_sweep_dev.mjs` | 36 | — |
 | `scripts/visual-feature-coverage.mjs` | 210 | — |
 | `scripts/visual-feature-sweep.mjs` | 1412 | — |

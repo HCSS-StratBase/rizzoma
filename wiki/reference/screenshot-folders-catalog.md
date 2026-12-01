@@ -5,8 +5,8 @@ version: 1.0.0
 status: active
 owner: Stephan De Spiegeleire (SDS)
 last_verified: 2026-11-07
-source_branch: feat/hybrid-search
-source_commit: a7c687fa
+source_branch: perf/topic-list-unread
+source_commit: e69dc64f
 generated: true
 ---
 

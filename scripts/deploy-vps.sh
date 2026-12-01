@@ -10,11 +10,14 @@ SOURCE_REPO="${RIZZOMA_VPS_SOURCE:-/data/large-projects/stephan/rizzoma_merge}"
 LANE="blue"
 SHA=""
 ALLOW_ACTIVE_LANE=0
+BUILD_ONLY=0
+SKIP_SUITES_REASON=""
 
 usage() {
   printf '%s\n' \
     'Usage: scripts/deploy-vps.sh [--sha <full-commit>] [--lane blue|green]' \
-    '                             [--allow-active-lane]' \
+    '                             [--allow-active-lane] [--build-only]' \
+    '                             [--skip-suites "<written reason>"]' \
     '' \
     'Defaults:' \
     '  --sha   current local HEAD (must be merged into remote master)' \
@@ -22,6 +25,14 @@ usage() {
     '' \
     '--allow-active-lane is an emergency override. Without it, the script' \
     'refuses to restart whichever lane public nginx currently serves.' \
+    '' \
+    'Suites gate: a lane is only switched when the VPS holds a passing suite' \
+    'receipt for the exact SHA (/var/lib/rizzoma-suites/receipts/<sha>.json),' \
+    'written by scripts/suites-testserver.sh on the isolated test server.' \
+    '--build-only builds the immutable release and stops (no lane change);' \
+    'the suite runner uses it. --skip-suites is an emergency override that' \
+    'needs a reason of at least 20 characters; it is logged on the VPS in' \
+    '/var/lib/rizzoma-suites/overrides.log and printed.' \
     '' \
     'Prerequisite: scripts/install-vps-systemd.sh and a root-only' \
     '/etc/rizzoma/production.env must already exist on the VPS.'
@@ -40,6 +51,14 @@ while (($#)); do
     --allow-active-lane)
       ALLOW_ACTIVE_LANE=1
       shift
+      ;;
+    --build-only)
+      BUILD_ONLY=1
+      shift
+      ;;
+    --skip-suites)
+      SKIP_SUITES_REASON="${2:-}"
+      shift 2
       ;;
     -h|--help)
       usage
@@ -70,10 +89,18 @@ if [[ ! "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
   exit 2
 fi
 
+if [[ -n "$SKIP_SUITES_REASON" && ${#SKIP_SUITES_REASON} -lt 20 ]]; then
+  printf '[deploy-vps] REFUSED: --skip-suites needs a written reason of at least 20 characters\n' >&2
+  exit 2
+fi
+SKIP_B64="$(printf '%s' "$SKIP_SUITES_REASON" | base64 -w0)"
+
 printf '[deploy-vps] candidate=%s lane=%s port=%s\n' "$SHA" "$LANE" "$PORT"
 ssh -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new "$VPS" \
-  bash -s -- "$SOURCE_REPO" "$SHA" "$LANE" "$PORT" "$ALLOW_ACTIVE_LANE" <<'REMOTE'
+  bash -s -- "$SOURCE_REPO" "$SHA" "$LANE" "$PORT" "$ALLOW_ACTIVE_LANE" "$BUILD_ONLY" "$SKIP_B64" <<'REMOTE'
 set -euo pipefail
+BUILD_ONLY="$6"
+SKIP_REASON="$(printf '%s' "${7:-}" | base64 -d 2>/dev/null || true)"
 
 SOURCE_REPO="$1"
 SHA="$2"
@@ -236,6 +263,9 @@ git -C "$SOURCE_REPO" rev-parse --git-dir >/dev/null
 
 assert_lane_not_public() {
   local nginx_effective
+  if [[ "$BUILD_ONLY" = 1 ]]; then
+    return
+  fi
   nginx -t >/dev/null 2>&1
   nginx_effective="$(nginx -T 2>/dev/null)"
   if ! grep -Eq "(127\\.0\\.0\\.1|localhost):${PORT}([/;[:space:]]|$)" <<<"$nginx_effective"; then
@@ -323,6 +353,48 @@ npm --prefix "$RELEASE" ls --omit=dev --all >/dev/null
 if ! verify_release; then
   printf '[deploy-vps] REFUSED: release %s failed immutable-tree validation\n' "$RELEASE" >&2
   on_error 3
+fi
+
+if [[ "$BUILD_ONLY" = 1 ]]; then
+  trap - ERR INT TERM
+  cleanup_stage
+  cleanup_temporary_files
+  printf '[deploy-vps] build-only: release %s ready, no lane changed\n' "$RELEASE"
+  exit 0
+fi
+
+# Suites gate (1 Dec 2026): every deploy of 30 Nov reported "suites not run". A lane is switched only
+# when the isolated test server passed the suites on this exact SHA, or with a logged written override.
+SUITES_RECEIPT="/var/lib/rizzoma-suites/receipts/$SHA.json"
+if ! python3 - "$SUITES_RECEIPT" "$SHA" <<'PY'
+import json, sys
+path, sha = sys.argv[1], sys.argv[2]
+try:
+    r = json.load(open(path, encoding="utf-8"))
+except Exception as e:
+    print(f"[deploy-vps] no suite receipt for {sha}: {e}", file=sys.stderr); sys.exit(1)
+required = ["test:collab", "test:follow-green", "test:toolbar-inline", "visual:sweep",
+            "visual:coverage", "parity:comparisons", "parity:gate", "handbuild_acceptance"]
+bad = []
+if r.get("sha") != sha: bad.append("receipt is for another sha")
+suites = r.get("suites") or {}
+for name in required:
+    st = (suites.get(name) or {}).get("status")
+    if st not in ("pass", "not-required"):
+        bad.append(f"{name}={st}")
+if bad:
+    print("[deploy-vps] suite receipt does not pass: " + ", ".join(bad), file=sys.stderr); sys.exit(1)
+print(f"[deploy-vps] suite receipt ok for {sha} (finished {r.get('finished')})")
+PY
+then
+  if [[ -n "$SKIP_REASON" ]]; then
+    install -d -m 0700 /var/lib/rizzoma-suites
+    printf '%s\t%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "$SHA" "$LANE" "$SKIP_REASON" >> /var/lib/rizzoma-suites/overrides.log
+    printf '[deploy-vps] WARNING: suites gate overridden (logged): %s\n' "$SKIP_REASON" >&2
+  else
+    printf '[deploy-vps] REFUSED: no passing suite receipt for %s; run scripts/suites-testserver.sh --sha %s first\n' "$SHA" "$SHA" >&2
+    on_error 3
+  fi
 fi
 
 if [[ -e "$LANE_LINK" && ! -L "$LANE_LINK" ]]; then
