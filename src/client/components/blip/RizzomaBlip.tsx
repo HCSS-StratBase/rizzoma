@@ -3189,7 +3189,9 @@ export function RizzomaBlip({
       )}
       
       {/* Authentic Range Menu for selected text */}
-      {FEATURES.INLINE_COMMENTS && showInlineCommentBtn && selectionCoords && !isInlineCommentFormVisible && (
+      {/* Portalled to <body> (1 Dec 2026): position:fixed inside the topic pane was measured 400 px right and 160 px
+          below the selection at 1366 px, because an ancestor makes fixed positions relative to the pane. */}
+      {FEATURES.INLINE_COMMENTS && showInlineCommentBtn && selectionCoords && !isInlineCommentFormVisible && typeof document !== 'undefined' && createPortal(
         <div
           className={`range-menu ${blip.permissions.canEdit && !isEditing ? 'edit' : ''}`}
           style={{
@@ -3220,10 +3222,11 @@ export function RizzomaBlip({
               <span>Comment</span>
             </button>
           )}
-        </div>
+        </div>,
+        document.body,
       )}
 
-      {FEATURES.INLINE_COMMENTS && isInlineCommentFormVisible && selectionCoords && selectedRangeData && (
+      {FEATURES.INLINE_COMMENTS && isInlineCommentFormVisible && selectionCoords && selectedRangeData && typeof document !== 'undefined' && createPortal(
         <div
           className="inline-comment-floating-form"
           style={{
@@ -3263,7 +3266,8 @@ export function RizzomaBlip({
               {isSavingInlineComment ? 'Saving...' : 'Add annotation'}
             </button>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
 
       {showSendModal && (
