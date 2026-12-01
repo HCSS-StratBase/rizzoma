@@ -189,6 +189,10 @@ export type ImportOptions = {
   markRead?: boolean;
   /** Id of the k-th planned blip (depth-first, root reply excluded); default `<topicId>:bi<k>`. */
   idFor?: (k: number) => string;
+  /** Who OWNS the topic here (SDS, 1 Dec 2026: "I want to be the owner of all of these topics, not that L avatar").
+   *  The topic's authorId, its root picture and the owner participant row are this person's; the original author
+   *  stays on record (originalAuthor*) and keeps editor access, and every blip keeps its own author and date. */
+  owner?: { id: string; email: string };
   dryRun?: boolean;
   now?: number;
 };
@@ -301,7 +305,8 @@ export async function importParsedTopic(parsed: ParsedTopic, deps: ImportDeps, o
   const { planned, rootChildIds } = planBlips(topicId, parsed, opts.idFor);
   report.blips.planned = planned.length;
   const rootReply = parsed.replies[0];
-  const topicAuthorId = rootReply ? uid(rootReply.author) : await resolveUser({ email: '', name: 'Unknown author', avatar: '' });
+  const originalAuthorId = rootReply ? uid(rootReply.author) : await resolveUser({ email: '', name: 'Unknown author', avatar: '' });
+  const topicAuthorId = opts.owner?.id ?? originalAuthorId;
 
   const resolveFiles = async (reply: ParsedReply, blipId: string) => {
     const uploads = new Map<number, string>(); const list: ImportedFile[] = [];
@@ -351,7 +356,11 @@ export async function importParsedTopic(parsed: ParsedTopic, deps: ImportDeps, o
     // the root blip shows its own last edit and its author's picture, as in the original; updatedAt stays the
     // topic's latest activity (the topic list sorts by it)
     ...(rootReply?.createdAt ? { rootUpdatedAt: rootReply.createdAt } : {}),
-    ...(rootReply?.author.avatar ? { rootAuthorAvatar: rootReply.author.avatar } : {}),
+    ...(rootReply?.author.avatar && !opts.owner ? { rootAuthorAvatar: rootReply.author.avatar } : {}),
+    ...(opts.owner ? {
+      ownerOverride: { email: normEmail(opts.owner.email) },
+      originalAuthorId, originalAuthorName: rootReply?.author.name ?? '', originalAuthorEmail: normEmail(rootReply?.author.email ?? ''),
+    } : {}),
     shareLevel: 'private', allowComments: false, allowEdits: false,
     importedFrom: { source: 'rizzoma.com backup', originalTopicId: parsed.originalTopicId, rootFiles },
   });
@@ -363,6 +372,7 @@ export async function importParsedTopic(parsed: ParsedTopic, deps: ImportDeps, o
     if (opts.accountsOnly && !hasAccount.has(id)) continue;     // no access for people without an account here
     if (!roles.has(id)) roles.set(id, { email: normEmail(a.email), role: id === topicAuthorId ? 'owner' : 'editor', at: firstTs });
   }
+  if (opts.owner && !roles.has(opts.owner.id)) roles.set(opts.owner.id, { email: normEmail(opts.owner.email), role: 'owner', at: firstTs });
   for (const x of opts.extraParticipants || []) {
     const u = await deps.findUserByEmail(normEmail(x.email));
     if (u?._id && !roles.has(u._id)) roles.set(u._id, { email: normEmail(x.email), role: x.role, at: now });

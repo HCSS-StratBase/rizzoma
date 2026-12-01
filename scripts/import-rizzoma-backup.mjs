@@ -73,8 +73,13 @@ async function main() {
   const parsed = parseBackupHtml(fs.readFileSync(file, 'utf8'), { offsetMinutes: Number(opt('--tz-offset-min') || 0) });
   const extraParticipants = argv.flatMap((a, i) => a === '--viewer' && argv[i + 1]
     ? [(([email, role]) => ({ email, role: role || 'viewer' }))(String(argv[i + 1]).split(':'))] : []);
+  // SDS owns every imported topic (1 Dec 2026); the signed-in account is the one with a verified sign-in
+  const ownerEmail = opt('--owner') || 'sdspieg@gmail.com';
+  const cands = (await find({ type: 'user', email: ownerEmail }, { limit: 10 })).docs;
+  const ownerDoc = cands.find((u) => u.emailVerifiedAt) || cands[0];
+  const owner = flag('--keep-original-author') || !ownerDoc ? undefined : { id: ownerDoc._id, email: ownerEmail };
   const report = await importParsedTopic(parsed, deps, {
-    idPrefix: opt('--id-prefix'), titlePrefix: opt('--title-prefix'), dryRun: flag('--dry-run'), extraParticipants, accountsOnly: flag('--accounts-only'), markRead: flag('--mark-read'),
+    owner, idPrefix: opt('--id-prefix'), titlePrefix: opt('--title-prefix'), dryRun: flag('--dry-run'), extraParticipants, accountsOnly: flag('--accounts-only'), markRead: flag('--mark-read'),
   });
   const out = opt('--report');
   const text = JSON.stringify({ ...report, files: { ...report.files, list: report.files.list.map(({ name, kind, status, originalUrl }) => ({ name, kind, status, originalUrl })) } }, null, 2);
