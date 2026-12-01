@@ -269,6 +269,11 @@ export function SearchResults({ query, isAuthed }: { query: string; isAuthed?: b
 }
 
 export function SearchHelp({ onClose }: { onClose: () => void }) {
+  // While the help is open the phone account bubble (fixed, bottom right) must not sit on top of it.
+  useEffect(() => {
+    document.body.classList.add('search-help-open');
+    return () => { document.body.classList.remove('search-help-open'); };
+  }, []);
   return (
     <div className="search-help" role="dialog" aria-label="Search help" data-testid="search-help">
       <button type="button" className="search-help-close" aria-label="Close" onClick={onClose}>×</button>

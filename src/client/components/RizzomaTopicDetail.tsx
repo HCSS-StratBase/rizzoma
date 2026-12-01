@@ -447,7 +447,7 @@ function RizzomaTopicDetailState({
       }
 
       if (payload.type === 'host.resize') {
-        const nextHeight = String(Math.min(1_200, Math.max(320, Number(payload.height || 0))));
+        const nextHeight = String(Math.min(1_600, Math.max(120, Number(payload.height || 0))));
         const frame = matchedFigure.querySelector('iframe');
         if (frame instanceof HTMLIFrameElement) {
           frame.style.height = `${nextHeight}px`;

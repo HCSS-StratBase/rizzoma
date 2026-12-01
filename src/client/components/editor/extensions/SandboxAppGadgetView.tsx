@@ -110,7 +110,7 @@ export function SandboxAppGadgetView(props: any) {
       }
 
       if (payload.type === 'host.resize') {
-        const nextHeight = String(Math.min(1_200, Math.max(320, Number(payload.height || 0))));
+        const nextHeight = String(Math.min(1_600, Math.max(120, Number(payload.height || 0))));
         commitNodeAttrs({ height: nextHeight });
         reply({ type: 'host.response', data: { height: nextHeight } });
         return;

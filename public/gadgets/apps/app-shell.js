@@ -81,5 +81,26 @@ export function createPreviewApp(config) {
   host.resize(config.initialHeight || 420);
   render();
 
+  // 1 Dec 2026: grow the frame to the app's content instead of a fixed height with an inner scrollbar.
+  let lastReported = 0;
+  const reportHeight = () => {
+    const shell = document.querySelector('.app-shell');
+    const style = window.getComputedStyle(document.body);
+    const pad = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+    const h = Math.ceil((shell ? shell.getBoundingClientRect().height : document.body.scrollHeight) + pad);
+    if (h > 0 && Math.abs(h - lastReported) > 4) {
+      lastReported = h;
+      host.resize(h);
+    }
+  };
+  if (typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(() => reportHeight());
+    const shell = document.querySelector('.app-shell');
+    if (shell) ro.observe(shell);
+  }
+  window.__rzReportHeight = reportHeight;
+  window.addEventListener('load', reportHeight);
+  setTimeout(reportHeight, 50);
+
   return { host, state };
 }
