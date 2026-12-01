@@ -38,6 +38,17 @@ done
 [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "need --sha <40-hex>" >&2; exit 2; }
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+# One run at a time (1 Dec 2026): two runs at once shared the one test server and its local ports; each run's cleanup
+# stopped the server under the other, and every smoke failed for both. A local lock and a lock on the VPS are held for
+# the whole run; a second run waits up to 30 minutes and then refuses.
+exec 9>"${TMPDIR:-/tmp}/rizzoma-suites-testserver.lock"
+if ! flock -w 1800 9; then echo "[suites] REFUSED: another suite run holds the local lock; no receipt" >&2; exit 5; fi
+if ! ssh -o BatchMode=yes "$VPS" 'mkdir /run/rizzoma-suites.lock 2>/dev/null'; then
+  for i in $(seq 1 180); do sleep 10; ssh -o BatchMode=yes "$VPS" 'mkdir /run/rizzoma-suites.lock 2>/dev/null' && break; done
+  ssh -o BatchMode=yes "$VPS" 'test -d /run/rizzoma-suites.lock' || { echo "[suites] REFUSED: VPS suite lock busy; no receipt" >&2; exit 5; }
+fi
+release_vps_lock() { ssh -o BatchMode=yes "$VPS" 'rmdir /run/rizzoma-suites.lock 2>/dev/null' || true; }
+trap release_vps_lock EXIT
 STAMP="$(date +%y%m%d%H%M)-suites-${SHA:0:8}"
 OUT="$ROOT/screenshots/$STAMP"
 mkdir -p "$OUT"
@@ -95,6 +106,7 @@ PROXY=$!
 cleanup() {
   kill "$TUNNEL" "$PROXY" 2>/dev/null || true
   ssh -o BatchMode=yes "$VPS" 'systemctl stop rizzoma-sweep.service 2>/dev/null; docker stop rizzoma-sweep-couch rizzoma-sweep-redis >/dev/null 2>&1' || true
+  release_vps_lock
 }
 trap cleanup EXIT
 sleep 3
