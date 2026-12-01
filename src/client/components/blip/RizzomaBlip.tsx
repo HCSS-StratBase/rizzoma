@@ -1945,7 +1945,8 @@ export function RizzomaBlip({
       setInlineCommentDraft('');
       setSelectionCoords({
         x: rect.left + rect.width / 2,
-        y: rect.bottom + 8,
+        // 14 px, not 8: the [+] marker's speech-bubble tail hangs about 8 px below the line, and the menu covered it
+        y: rect.bottom + 14,
       });
       setSelectedRangeData(offsets);
       setShowInlineCommentBtn(true);

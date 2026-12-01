@@ -507,3 +507,14 @@
     padding-bottom: 96px;
   }
 }
+
+/* Phone, topic list (1 Dec 2026): Text view / Mind map apply to an open topic only and covered the list footer. */
+@media (max-width: 768px) {
+  .mobile-layout.mobile-view-list .right-tools-panel > .view-toggle {
+    display: none !important;
+  }
+  /* the notification / install prompt covered the bottom of every phone screen: show it only on the topic list */
+  .mobile-layout.mobile-view-content .pwa-prompts {
+    display: none !important;
+  }
+}

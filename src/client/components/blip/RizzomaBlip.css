@@ -2040,3 +2040,29 @@
     padding-left: 10px !important;
   }
 }
+
+/* Gadgets in any blip (1 Dec 2026, SDS's screenshot of 30 Nov): an app frame or embed takes the blip's width and never
+   scrolls sideways; the browser's default figure margin (40 px each side) is dropped; a bullet that holds only a gadget
+   shows no bullet dot, and the empty paragraph the editor leaves before a gadget no longer makes an empty bullet row. */
+figure.gadget-block {
+  margin: 12px 0 !important;
+  max-width: 100%;
+}
+figure[data-gadget-type="app-frame"] iframe {
+  display: block;
+  width: 100% !important;
+  max-width: 100%;
+}
+figure[data-gadget-type="embed-frame"] iframe {
+  max-width: 100%;
+}
+li > p:empty:has(+ figure.gadget-block),
+li > p:has(> br:only-child):has(+ figure.gadget-block) {
+  display: none;
+}
+/* :has() cannot be nested inside :has(), so the two gadget-only shapes are listed: the gadget first, or an empty
+   paragraph and then the gadget (that is how the editor stores a gadget inserted into its own bullet). */
+ul > li:has(> figure.gadget-block:first-child)::before,
+ul > li:has(> p:first-child:empty + figure.gadget-block)::before {
+  content: none !important;
+}
