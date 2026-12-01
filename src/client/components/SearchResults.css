@@ -118,6 +118,7 @@ a.search-result-item.search-hit {
   max-height: 70vh;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
 }
 
 .search-help-title {
@@ -207,3 +208,8 @@ a.search-result-item.search-hit {
 .search-help-mode ul { margin: 2px 0 2px 16px; padding: 0; }
 .search-help-mode li { margin: 1px 0; overflow-wrap: anywhere; }
 .search-help-misses { color: #6b7785; }
+
+/* 1 Dec 2026: the phone account bubble covered the lower right corner of the help. */
+body.search-help-open .mobile-shell-auth-dock {
+  display: none !important;
+}
