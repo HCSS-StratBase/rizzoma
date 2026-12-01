@@ -91,6 +91,9 @@ function safeGadgetFrameSource(value: string, gadgetType: string): boolean {
 }
 
 function boundedDimension(value: string | null, fallback: number): string {
+  // A missing attribute is not 0: Number(null) === 0 used to clamp every app frame stored without a width
+  // attribute to 100 px, so sandboxed apps rendered as 100 px slivers in nested blips (SDS, 30 Nov 2026).
+  if (value === null || value.trim() === '') return String(fallback);
   const parsed = Math.round(Number(value));
   return String(Number.isFinite(parsed) ? Math.min(Math.max(parsed, 100), 2000) : fallback);
 }
@@ -175,6 +178,8 @@ export function sanitizeRichHtml(html: string): string {
       element.setAttribute('loading', 'lazy');
       element.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
       if (gadgetType === 'app-frame') {
+        // An app frame always takes the width of its blip (fixed, static style; nothing from stored content).
+        element.setAttribute('style', 'display: block; width: 100%; max-width: 100%; border: 0; border-radius: 16px;');
         element.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups');
         element.setAttribute('allow', 'clipboard-read; clipboard-write; fullscreen');
       } else {
