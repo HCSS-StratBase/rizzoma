@@ -1167,10 +1167,10 @@ graph LR
 | static/js/jquery-lightbox/jquery.lightbox-0.5.pack.js | 14 | jQuery lightBox plugin |
 | static/js/jquery.cookies.js | 95 | Cookie plugin |
 | static/js/jquery.form.js | 1052 | jQuery Form Plugin |
-| static/js/jquery.placeholder.min.js | 2 | ! http://mths.be/placeholder v2.0.7 by @mathias |
-| static/js/jquery/jquery.mousewheel.js | 60 | ! Copyright (c) 2009 Brandon Aaron (http://brandonaaron.net) |
+| static/js/jquery.placeholder.min.js | 2 | ! `http://mths.be/placeholder` v2.0.7 by @mathias |
+| static/js/jquery/jquery.mousewheel.js | 60 | ! Copyright (c) 2009 Brandon Aaron (`http://brandonaaron.net`) |
 | static/js/jquery/jquery.tmpl.js | 485 | jQuery Templates Plugin 1.0.0pre |
-| static/js/sockjs-0.3.4.js | 2390 | SockJS client, version 0.3.4.10.g3f7e, http://sockjs.org, MIT License |
+| static/js/sockjs-0.3.4.js | 2390 | SockJS client, version 0.3.4.10.g3f7e, `http://sockjs.org`, MIT License |
 | static/js/underscore.js | 840 | Underscore.js 1.1.7 |
 | static/js/visibility/mozvisibility-0.6.min.js | 10 | mozVisibility.js library v0.6 |
 | static/js/visibility/visibility.fallback.min.js | 1 | — |
