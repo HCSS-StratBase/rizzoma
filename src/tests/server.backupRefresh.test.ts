@@ -227,4 +227,32 @@ describe('nightly refresh of imported topics', () => {
     expect(dry.state).toBeUndefined();
     expect(w.writes()).toBe(n);
   });
+  it('baseline accepts a blip whose text matches but whose form differs, names a real text difference, and the next run restores the form', async () => {
+    const w = await imported();
+    const b = w.store.get(`${TID}:bi0`);
+    w.store.set(b._id, { ...b, content: String(b.content).replace('<ul>', '<ul class="re-saved">') });  // form only
+    const base = await run(w, v1, 1, null);
+    expect(base.status).toBe('baseline');
+    const r = await run(w, v1, 2, base.state);
+    expect(r.repaired).toContain(`${TID}:bi0`);
+    expect(String(w.store.get(`${TID}:bi0`).content)).not.toContain('re-saved');
+    expect(w.store.get(`${TID}:bi0`).yjsGeneration).toBeGreaterThan(0);
+    // a real text difference still refuses, and the refusal says which blip
+    const w2 = await imported();
+    const c = w2.store.get(`${TID}:bi2`);
+    w2.store.set(c._id, { ...c, content: String(c.content).replace('late reply C', 'late reply C, edited') });
+    const refused = await run(w2, v1, 1, null);
+    expect(refused.status).toBe('refused');
+    expect(refused.reason).toContain(`${TID}:bi2`);
+  });
+
+  it('a re-import that changes content advances the editor generation and never lowers it', async () => {
+    const w = await imported();
+    const id = `${TID}:bi1`;
+    w.store.set(id, { ...w.store.get(id), yjsGeneration: 3 });
+    const changed: R[] = [{ ...v1[0]!, kids: [v1[0]!.kids![0]!, { ...v1[0]!.kids![1]!, text: 'entry B, new text' }] }, v1[1]!];
+    await importParsedTopic(parseBackupHtml(html(changed)), w.importDeps, { accountsOnly: true, extraParticipants: extra });
+    expect(w.store.get(id).yjsGeneration).toBe(4);                   // was reset to 0 before the fix (PASP root, 30 Nov)
+    expect(w.store.get(`${TID}:bi0`).yjsGeneration ?? 0).toBe(0);     // unchanged blip keeps its generation
+  });
 });
