@@ -626,7 +626,7 @@ function RizzomaLayoutState({ isAuthed, user }: RizzomaLayoutProps) {
       />
 
       {/* PWA install prompt + notification opt-in + offline indicator */}
-      <PWAPrompts showOfflineStatus={false} />
+      <PWAPrompts showOfflineStatus={false} canShowOptIn={!isMobile && !selectedTopicId} />
     </div>
   );
 }

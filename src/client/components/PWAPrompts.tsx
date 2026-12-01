@@ -5,12 +5,34 @@ import './PWAPrompts.css';
 
 const DISMISSED_KEY = 'rizzoma:pwa:install-dismissed';
 const NOTIF_DISMISSED_KEY = 'rizzoma:pwa:notif-dismissed';
+const VISITS_KEY = 'rizzoma:pwa:visits';
+
+/** Counts app loads once per page load; prompts wait until the second visit (1 Dec 2026). */
+let visitCounted = false;
+function visitCount(): number {
+  try {
+    const n = Number(localStorage.getItem(VISITS_KEY) || '0') || 0;
+    if (visitCounted) return n;
+    visitCounted = true;
+    localStorage.setItem(VISITS_KEY, String(n + 1));
+    return n + 1;
+  } catch {
+    return 1;
+  }
+}
 
 /**
  * Compact banner for PWA install prompt and notification opt-in.
  * Auto-hides when already installed, dismissed, or not available.
  */
-export function PWAPrompts({ showOfflineStatus = true }: { showOfflineStatus?: boolean }) {
+/**
+ * 1 Dec 2026 (SDS's screenshots): the install and notification banners stacked on top of each other at the bottom
+ * centre, over the topic and over the search help, from the first visit. Now: at most ONE opt-in prompt at a time
+ * (install first, then notifications), only when it cannot cover content (`canShowOptIn`: desktop with no topic open),
+ * and never on the first visit. The offline status is a warning, not an opt-in, and keeps its own rules.
+ */
+export function PWAPrompts({ showOfflineStatus = true, canShowOptIn = true }: { showOfflineStatus?: boolean; canShowOptIn?: boolean }) {
+  const [visits] = useState(visitCount);
   const { canInstall, promptInstall } = useInstallPrompt();
   const isPWA = useIsPWA();
   const {
@@ -67,8 +89,9 @@ export function PWAPrompts({ showOfflineStatus = true }: { showOfflineStatus?: b
     try { localStorage.setItem(NOTIF_DISMISSED_KEY, '1'); } catch {}
   };
 
-  const showInstall = canInstall && !isPWA && !installDismissed;
-  const showNotif = notifPermission === 'default' && !notifDismissed;
+  const optInAllowed = canShowOptIn && visits >= 2;
+  const showInstall = optInAllowed && canInstall && !isPWA && !installDismissed;
+  const showNotif = optInAllowed && !showInstall && notifPermission === 'default' && !notifDismissed;
   const showOffline = showOfflineStatus && (isOffline || hasPending);
 
   if (!showInstall && !showNotif && !showOffline) return null;
