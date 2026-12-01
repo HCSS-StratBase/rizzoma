@@ -265,4 +265,29 @@ describe('nightly refresh of imported topics', () => {
     expect(String(w.store.get(id).content)).not.toContain('old import');
     expect(w.store.get(id).yjsGeneration).toBeGreaterThan(Number(c.yjsGeneration) || 0);
   });
+
+  it('an owner given to SDS survives the import and every refresh: original author on record, root picture gone, previous owner an editor', async () => {
+    const w = world();
+    const lilRoot: R[] = [{ ...v1[0]!, who: 'lil@x.org' }, v1[1]!];
+    const lilRoot2: R[] = [{ ...v2[0]!, who: 'lil@x.org' }, v2[1]!];
+    const av = (h: string) => h.replace('class="export-reply-author "></a>', 'class="export-reply-author "><img src="/s/img/user/lil.png"></a>');
+    await importParsedTopic(parseBackupHtml(av(html(lilRoot))), w.importDeps, { accountsOnly: true, markRead: true, extraParticipants: extra, owner: { id: SDS._id, email: SDS.email } });
+    const t = w.store.get(TID);
+    expect(t.authorId).toBe('user:sds');
+    expect(t.originalAuthorId).toBe('user:lil');
+    expect(t.ownerOverride).toEqual({ email: 'sds@x.org' });
+    expect(t.rootAuthorAvatar).toBeUndefined();
+    expect(w.store.get(`participant:wave:${TID}:user:user:sds`).role).toBe('owner');
+    expect(w.store.get(`participant:wave:${TID}:user:user:lil`).role).toBe('editor');
+    const run2 = (v: R[], m: number, st: any) => refreshTopic({ topicId: TID, parsed: parseBackupHtml(av(html(v))), seq: flattenBackupJson(json(v)), snapshotMtime: m, state: st, deps: w.deps, extraParticipants: extra });
+    const base = await run2(lilRoot, 1, null);
+    const r = await run2(lilRoot2, 2, base.state);
+    expect(r.status).toBe('refreshed');
+    const after = w.store.get(TID);
+    expect(after.authorId).toBe('user:sds');
+    expect(after.rootAuthorAvatar).toBeUndefined();
+    expect(w.store.get(`participant:wave:${TID}:user:user:sds`).role).toBe('owner');
+    expect(w.store.get(`participant:wave:${TID}:user:user:lil`).role).toBe('editor');
+    expect(blipByText(w.store, 'entry A').authorId).toBe('user:lil');
+  });
 });

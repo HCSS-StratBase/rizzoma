@@ -146,6 +146,10 @@ export async function refreshTopic(args: {
   const plannedIds = al.plannedIds.map((_o, k) => idFor(k));
   const plannedSet = new Set(plannedIds);
 
+  // a topic whose ownership was given to SDS keeps that owner through every refresh (the original author and root
+  // picture come back otherwise: ownerOverride is written by the importer and by scripts/set-import-owner.mjs)
+  const owner = wave.topic.ownerOverride?.email && wave.topic.authorId
+    ? { id: String(wave.topic.authorId), email: String(wave.topic.ownerOverride.email) } : undefined;
   // (1) the original's version of every blip and of the topic, computed against an EMPTY store
   const planned = new Map<string, any>();
   await importParsedTopic(parsed, {
@@ -153,7 +157,7 @@ export async function refreshTopic(args: {
     insertDoc: async (doc) => { planned.set(doc._id, doc); },
     updateDoc: async (doc) => { planned.set(doc._id, doc); },
     findUserByEmail: deps.findUserByEmail,
-  }, { accountsOnly: true, markRead: false, idFor, extraParticipants: args.extraParticipants, now });
+  }, { accountsOnly: true, markRead: false, idFor, extraParticipants: args.extraParticipants, now, ...(owner ? { owner } : {}) });
   // (2) participant documents only, computed against the real store (roles already present stay as they are)
   const store = new Map<string, any>();
   for (const d of [wave.topic, ...wave.blips, ...wave.participants]) store.set(d._id, d);
@@ -163,7 +167,7 @@ export async function refreshTopic(args: {
     insertDoc: async (doc) => { if (doc._id.startsWith(`participant:wave:${topicId}:`)) partWrites.push(doc); },
     updateDoc: async (doc) => { if (doc._id.startsWith(`participant:wave:${topicId}:`)) partWrites.push(doc); },
     findUserByEmail: deps.findUserByEmail,
-  }, { accountsOnly: true, markRead: false, idFor, extraParticipants: args.extraParticipants, now });
+  }, { accountsOnly: true, markRead: false, idFor, extraParticipants: args.extraParticipants, now, ...(owner ? { owner } : {}) });
 
   for (const id of plannedIds) if (!planned.has(id)) return out('refused', { reason: `importer did not plan blip ${id}` });
   const tPlan = planned.get(topicId);
