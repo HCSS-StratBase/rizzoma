@@ -240,7 +240,7 @@ describe('nightly refresh of imported topics', () => {
     // a real text difference still refuses, and the refusal says which blip
     const w2 = await imported();
     const c = w2.store.get(`${TID}:bi2`);
-    w2.store.set(c._id, { ...c, content: String(c.content).replace('late reply C', 'late reply C, edited') });
+    w2.store.set(c._id, { ...c, content: String(c.content).replace('late reply C', 'late reply C, edited'), updatedAt: Date.now() });
     const refused = await run(w2, v1, 1, null);
     expect(refused.status).toBe('refused');
     expect(refused.reason).toContain(`${TID}:bi2`);
@@ -254,5 +254,15 @@ describe('nightly refresh of imported topics', () => {
     await importParsedTopic(parseBackupHtml(html(changed)), w.importDeps, { accountsOnly: true, extraParticipants: extra });
     expect(w.store.get(id).yjsGeneration).toBe(4);                   // was reset to 0 before the fix (PASP root, 30 Nov)
     expect(w.store.get(`${TID}:bi0`).yjsGeneration ?? 0).toBe(0);     // unchanged blip keeps its generation
+  });
+  it('baseline takes an upstream change to a blip never saved in this app, and still refuses a blip saved here', async () => {
+    const w = await imported();
+    const id = `${TID}:bi2`;
+    const c = w.store.get(id);
+    w.store.set(id, { ...c, content: String(c.content).replace('late reply C', 'late reply C (old import)') });   // updatedAt unchanged
+    const base = await run(w, v1, 1, null);
+    expect(base.status).toBe('baseline');
+    expect(String(w.store.get(id).content)).not.toContain('old import');
+    expect(w.store.get(id).yjsGeneration).toBeGreaterThan(Number(c.yjsGeneration) || 0);
   });
 });

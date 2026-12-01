@@ -180,9 +180,26 @@ export async function refreshTopic(args: {
     // ("re-serialised here without a text change" below). Only a real text difference refuses, and the refusal names it.
     const differIds = plannedIds.filter((id) => byId.has(id) && blipFingerprint(byId.get(id)) !== blipFingerprint(planned.get(id))
       && blipCanonFp(byId.get(id)) !== blipCanonFp(planned.get(id)));
-    const differ = differIds.length;
-    if (missing || differ) return out('refused', { reason: `baseline differs from the backup (${missing} missing, ${differ} different${differ ? `: ${differIds.slice(0, 5).join(', ')}` : ''}); no state recorded` });
-    if (args.dry) return out('baseline', { reason: 'dry run, nothing written' });
+    // A differing blip that was never saved in this app (its updatedAt is still the original's time) changed UPSTREAM
+    // between the import and this first run (RuBase-CCNY - Bibliometrics, 1 Dec 2026): take the backup's version.
+    // Anything saved here since the import still refuses, so no local edit can be overwritten.
+    const neverSavedHere = (id: string) => Number(byId.get(id).updatedAt) <= Number(planned.get(id).updatedAt);
+    const upstreamIds = differIds.filter(neverSavedHere);
+    const refuseIds = differIds.filter((id) => !neverSavedHere(id));
+    const differ = refuseIds.length;
+    if (missing || differ) return out('refused', { reason: `baseline differs from the backup (${missing} missing, ${differ} different${differ ? `: ${refuseIds.slice(0, 5).join(', ')}` : ''}); no state recorded` });
+    if (args.dry) return out('baseline', { reason: `dry run, nothing written${upstreamIds.length ? `; ${upstreamIds.length} upstream change(s) would be taken` : ''}` });
+    if (upstreamIds.length) {
+      const up = upstreamIds.map((id) => {
+        const cur = byId.get(id); const p = planned.get(id);
+        const next = { ...cur, content: p.content, _rev: cur._rev, yjsGeneration: (Number(cur.yjsGeneration) || 0) + 1 };
+        assertContentGeneration(cur, next);
+        return next;
+      });
+      await deps.bulkWrite(up);
+      const reread = await deps.loadWave(topicId);
+      for (const b of reread.blips) if (upstreamIds.includes(b._id)) byId.set(b._id, b);
+    }
     const fp: Record<string, string> = {}; for (const [id, b] of byId) fp[id] = blipFingerprint(b);
     return out('baseline', { state: { topicId, snapshotMtime, count: plannedIds.length, map: mapNow, fp, topicFp: topicFingerprint(wave.topic), at: now,
       origFp: Object.fromEntries(plannedIds.map((id) => [id, blipFingerprint(planned.get(id))])), origTopicFp: topicFingerprint(tPlan), keepLocal: [], topicKeepLocal: false,
