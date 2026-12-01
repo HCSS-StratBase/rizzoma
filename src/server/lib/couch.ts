@@ -63,6 +63,35 @@ export async function view<T = any>(design: string, viewName: string, params?: R
   return httpJson<{ rows: Array<{ id: string; key: any; value: any; doc?: T }> }>('GET', url, undefined, header);
 }
 
+/** Queries a view for many keys in one request (POST with `keys`), e.g. one row set for 20 topics. */
+export async function viewKeys(
+  design: string,
+  viewName: string,
+  keys: unknown[],
+  params?: Record<string, string | number | boolean>,
+  timeoutMs?: number,
+) {
+  const { base, header } = buildAuth(config.couchDbUrl);
+  const qp = params
+    ? '?' + new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)] as [string, string])).toString()
+    : '';
+  const url = `${base}/${encodeURIComponent(config.couchDbName)}/_design/${encodeURIComponent(design)}/_view/${encodeURIComponent(viewName)}${qp}`;
+  return httpJson<{ rows: Array<{ id: string; key: any; value: any }> }>('POST', url, { keys }, header, timeoutMs);
+}
+
+/** Creates or updates a design document when its views differ from the wanted ones. */
+export async function ensureDesignDoc(id: string, views: Record<string, { map: string; reduce?: string }>) {
+  const { base, header } = buildAuth(config.couchDbUrl);
+  const url = `${base}/${encodeURIComponent(config.couchDbName)}/${id}`;
+  let current: any = null;
+  try { current = await httpJson<any>('GET', url, undefined, header); } catch { current = null; }
+  if (current && JSON.stringify(current.views) === JSON.stringify(views)) return false;
+  const doc: any = { _id: id, language: 'javascript', views };
+  if (current?._rev) doc._rev = current._rev;
+  await httpJson<any>('PUT', url, doc, header);
+  return true;
+}
+
 export async function insertDoc<T extends Record<string, any>>(doc: T, timeoutMs?: number) {
   const { base, header } = buildAuth(config.couchDbUrl);
   const url = `${base}/${encodeURIComponent(config.couchDbName)}`;

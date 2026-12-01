@@ -1,4 +1,4 @@
-import { find } from './couch.js';
+import { find, viewKeys, ensureDesignDoc } from './couch.js';
 import type { Blip, BlipRead } from '../schemas/wave.js';
 
 export type WaveUnreadCounts = { total: number; unread: number; read: number };
@@ -39,6 +39,76 @@ function pruneCache(): void {
   logUnread('pruned cache entries', removed);
 }
 
+// Two small views keep the unread count from reading every blip document of the listed topics
+// (3.5 s for 14,294 blips on 30 Nov 2026, measured). They emit only an id and a time stamp.
+export const UNREAD_DESIGN = '_design/unread_v1';
+export const UNREAD_VIEWS = {
+  blip_stamp: {
+    map: "function (doc) { if (doc.type === 'blip' && doc.waveId) { var t = doc.updatedAt != null ? doc.updatedAt : (doc.createdAt != null ? doc.createdAt : null); emit(doc.waveId, t); } }",
+  },
+  read_stamp: {
+    map: "function (doc) { if (doc.type === 'read' && doc.userId && doc.waveId) { emit([doc.userId, doc.waveId], [doc.blipId || null, doc.readAt != null ? doc.readAt : null]); } }",
+  },
+};
+let unreadViewsReady = false;
+let unreadViewsWarming: Promise<void> | null = null;
+
+/** Creates the views and builds them in the background; until then the Mango path below is used. */
+export function warmUnreadViews(timeoutMs = 30 * 60_000): Promise<void> {
+  if (unreadViewsWarming) return unreadViewsWarming;
+  unreadViewsWarming = (async () => {
+    try {
+      await ensureDesignDoc(UNREAD_DESIGN, UNREAD_VIEWS);
+      await viewKeys('unread_v1', 'blip_stamp', ['__warm__'], undefined, timeoutMs);
+      await viewKeys('unread_v1', 'read_stamp', [['__warm__', '__warm__']], undefined, timeoutMs);
+      unreadViewsReady = true;
+      logUnread('unread views ready');
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.warn('[unread] views not ready, using the slower path:', (e as Error)?.message);
+      unreadViewsWarming = null;
+    }
+  })();
+  return unreadViewsWarming;
+}
+
+export function unreadViewsAreReady(): boolean {
+  return unreadViewsReady;
+}
+
+async function countsFromViews(userId: string, ids: string[], normalizeId: (id: string) => string[]) {
+  const [blips, reads] = await Promise.all([
+    viewKeys('unread_v1', 'blip_stamp', ids),
+    viewKeys('unread_v1', 'read_stamp', ids.map((w) => [userId, w])),
+  ]);
+  const readMaps = new Map<string, Map<string, number>>();
+  for (const row of reads.rows || []) {
+    const waveId = String(row.key?.[1] || '');
+    const [blipId, readAtRaw] = Array.isArray(row.value) ? row.value : [null, null];
+    const readAt = readAtRaw == null ? Number.MAX_SAFE_INTEGER : Number(readAtRaw);
+    let m = readMaps.get(waveId);
+    if (!m) { m = new Map(); readMaps.set(waveId, m); }
+    normalizeId(String(blipId || '')).forEach((key) => m!.set(key, readAt));
+    normalizeId(String(row.id || '')).forEach((key) => { if (!m!.has(key)) m!.set(key, readAt); });
+  }
+  const results: Record<string, WaveUnreadCounts> = {};
+  ids.forEach((w) => { results[w] = { total: 0, unread: 0, read: 0 }; });
+  const now = Date.now();
+  for (const row of blips.rows || []) {
+    const waveId = String(row.key || '');
+    const r = results[waveId];
+    if (!r) continue;
+    const updatedAt = row.value == null ? now : Number(row.value);
+    const m = readMaps.get(waveId);
+    let readAt = 0;
+    if (m) for (const key of normalizeId(String(row.id || ''))) { if (m.has(key)) { readAt = m.get(key)!; break; } }
+    r.total += 1;
+    if (updatedAt > readAt) r.unread += 1;
+  }
+  for (const w of ids) results[w]!.read = results[w]!.total - results[w]!.unread;
+  return results;
+}
+
 /**
  * Compute unread/read totals for a batch of waves for a single user.
  * Limits to the first 200 unique ids to avoid expensive fan-out requests.
@@ -76,7 +146,19 @@ export async function computeWaveUnreadCounts(
     if (dashIdx >= 0 && dashIdx < value.length - 1) keys.add(value.slice(dashIdx + 1));
     return Array.from(keys).filter(Boolean);
   };
-  // Process all waves in parallel (per-wave queries with indexes are faster than $in)
+  if (unreadViewsReady) {
+    try {
+      const viaViews = await countsFromViews(userId, ids, normalizeId);
+      Object.assign(results, viaViews);
+      unreadCache.set(cacheKey, { data: results, expires: Date.now() + CACHE_TTL_MS });
+      pruneCache();
+      logUnread('views computed in', Date.now() - startTime, 'ms for', ids.length, 'waves');
+      return results;
+    } catch (e) {
+      logUnread('view path failed, falling back', (e as Error)?.message);
+    }
+  }
+  // Fallback while the views build: per-wave Mango queries (reads every blip document).
   await Promise.all(ids.map(async (waveId) => {
     try {
       const [blipResp, readResp] = await Promise.all([

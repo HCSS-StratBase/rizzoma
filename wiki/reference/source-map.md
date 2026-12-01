@@ -5,8 +5,8 @@ version: 1.0.0
 status: active
 owner: Stephan De Spiegeleire (SDS)
 last_verified: 2026-11-07
-source_branch: feat/hybrid-search
-source_commit: a7c687fa
+source_branch: perf/topic-list-unread
+source_commit: e69dc64f
 generated: true
 ---
 
@@ -84,14 +84,14 @@ graph LR
 | `src/client/components/RightToolsPanel.tsx` | 541 | Custom events for insert shortcuts - these are dispatched globally |
 | `src/client/components/RizzomaLanding.css` | 360 | — |
 | `src/client/components/RizzomaLanding.tsx` | 115 | (no header comment; exports RizzomaLanding) |
-| `src/client/components/RizzomaLayout.css` | 487 | dynamic viewport height — accounts for mobile address bar |
-| `src/client/components/RizzomaLayout.tsx` | 619 | (no header comment; exports RizzomaLayout) |
-| `src/client/components/RizzomaTopicDetail.css` | 1832 | RizzomaTopicDetail - Matching real Rizzoma |
-| `src/client/components/RizzomaTopicDetail.tsx` | 2447 | (no header comment; exports shouldThrottleSocketTopicLoad) |
+| `src/client/components/RizzomaLayout.css` | 521 | dynamic viewport height — accounts for mobile address bar |
+| `src/client/components/RizzomaLayout.tsx` | 633 | (no header comment; exports RizzomaLayout) |
+| `src/client/components/RizzomaTopicDetail.css` | 1856 | RizzomaTopicDetail - Matching real Rizzoma |
+| `src/client/components/RizzomaTopicDetail.tsx` | 2540 | (no header comment; exports shouldThrottleSocketTopicLoad) |
 | `src/client/components/RizzomaTopicsList.css` | 237 | Authentic Legacy Rizzoma Topics List Styles |
 | `src/client/components/RizzomaTopicsList.tsx` | 400 | (no header comment; exports snippetWithFormulas) |
-| `src/client/components/SearchResults.css` | 168 | Search results in the topics panel: same row look as the original Rizzoma topic list (012-topics-search-results.png). |
-| `src/client/components/SearchResults.tsx` | 188 | Blip-level search results for the topics panel (29 Nov 2026). Rows keep the original Rizzoma topic-row look |
+| `src/client/components/SearchResults.css` | 210 | Search results in the topics panel: same row look as the original Rizzoma topic list (012-topics-search-results.png). |
+| `src/client/components/SearchResults.tsx` | 323 | Blip-level search results for the topics panel (29 Nov 2026). Rows keep the original Rizzoma topic-row look |
 | `src/client/components/ShareModal.css` | 175 | ShareModal.css - Authentic Legacy Rizzoma Share Popover Style |
 | `src/client/components/ShareModal.tsx` | 238 | (no header comment; exports ShareModal) |
 | `src/client/components/ShellAuthControls.css` | 197 | — |
@@ -120,12 +120,12 @@ graph LR
 | `src/client/components/blip/BlipMenu.tsx` | 942 | (no header comment; exports BlipMenu) |
 | `src/client/components/blip/BlipSendModal.css` | 26 | — |
 | `src/client/components/blip/BlipSendModal.tsx` | 165 | (no header comment; exports describeRecipient) |
-| `src/client/components/blip/InlineHtmlRenderer.tsx` | 645 | (no header comment; exports InlineHtmlRenderOptions) |
+| `src/client/components/blip/InlineHtmlRenderer.tsx` | 648 | (no header comment; exports InlineHtmlRenderOptions) |
 | `src/client/components/blip/LatexSpan.tsx` | 17 | A `$$ formula $$` in the read view: typeset by KaTeX, drawn by the simple converter until KaTeX has loaded. |
 | `src/client/components/blip/LazyBlipSlot.tsx` | 121 | Lazy-mount slot for top-level child blips under the topic root. |
 | `src/client/components/blip/PollReadCard.tsx` | 103 | The poll card of the READ view, with voting for anybody who may read the blip (23 Nov 2026). |
-| `src/client/components/blip/RizzomaBlip.css` | 1973 | Rizzoma Blip Styles |
-| `src/client/components/blip/RizzomaBlip.tsx` | 3281 | (no header comment; exports BlipContributor) |
+| `src/client/components/blip/RizzomaBlip.css` | 2069 | Rizzoma Blip Styles |
+| `src/client/components/blip/RizzomaBlip.tsx` | 3282 | (no header comment; exports BlipContributor) |
 | `src/client/components/blip/clipboardStore.ts` | 117 | (no header comment; exports BlipClipboardPayload) |
 | `src/client/components/blip/collapsePreferences.ts` | 140 | (no header comment; exports getCollapsePreference) |
 | `src/client/components/blip/copyBlipLink.ts` | 76 | (no header comment; exports LocationLike) |
@@ -144,7 +144,7 @@ graph LR
 | `src/client/components/editor/FloatingToolbar.tsx` | 183 | (no header comment; exports FloatingToolbar) |
 | `src/client/components/editor/FollowGreen.css` | 165 | Follow the Green - Visual indicators for unread content |
 | `src/client/components/editor/InlineComments.css` | 533 | Inline Comments Styling |
-| `src/client/components/editor/InlineComments.tsx` | 905 | (no header comment; exports InlineCommentsStatus) |
+| `src/client/components/editor/InlineComments.tsx` | 910 | (no header comment; exports InlineCommentsStatus) |
 | `src/client/components/editor/MentionList.css` | 92 | — |
 | `src/client/components/editor/MentionList.tsx` | 77 | (no header comment; exports MentionListProps) |
 | `src/client/components/editor/YjsDocumentManager.ts` | 98 | (no header comment; exports YjsDocumentManager) |
@@ -175,7 +175,7 @@ graph LR
 | `src/client/components/mobile/BottomSheet.tsx` | 239 | Whether the bottom sheet is open |
 | `src/client/components/mobile/BottomSheetMenu.css` | 174 | Bottom Sheet Menu Styles |
 | `src/client/components/mobile/BottomSheetMenu.tsx` | 290 | Unique identifier for the item |
-| `src/client/components/native/NativeWaveView.css` | 233 | Native fractal-render — minimum viable CSS for the new render path. |
+| `src/client/components/native/NativeWaveView.css` | 242 | Native fractal-render — minimum viable CSS for the new render path. |
 | `src/client/components/native/NativeWaveView.tsx` | 483 | Native fractal-render — React wrapper for WaveView. |
 
 ## Client native render port (21)
@@ -197,14 +197,14 @@ graph LR
 | `src/client/native/blip-view.ts` | 261 | Native fractal-render — BlipView (Phase 2 skeleton). |
 | `src/client/native/content-lookup.ts` | 82 | Native fractal-render — content lookup builder. |
 | `src/client/native/parser.ts` | 284 | Native fractal-render — HTML → ContentArray parser. |
-| `src/client/native/renderer.ts` | 234 | Native fractal-render — Renderer. |
+| `src/client/native/renderer.ts` | 238 | Native fractal-render — Renderer. |
 | `src/client/native/serializer.ts` | 210 | Native fractal-render — ContentArray → HTML serializer. |
 | `src/client/native/tiptap-adapter.ts` | 69 | Native fractal-render — BlipEditorAdapter that delegates to TipTap. |
 | `src/client/native/types.ts` | 98 | Native fractal-render — content array type definitions. |
 | `src/client/native/wave-view.ts` | 272 | Native fractal-render — WaveView. |
 | `src/client/native/yjs-binding.ts` | 202 | Native fractal-render — Y.js CRDT binding for the ContentArray model. |
 
-## Client other (74)
+## Client other (76)
 
 | File | Lines | Header / first fact |
 |---|---:|---|
@@ -242,7 +242,7 @@ graph LR
 | `src/client/index.html` | 37 | — |
 | `src/client/lib/api.ts` | 193 | A signed-in person whose session has gone (cookie expired or cleared) must be told, not left typing into a page that saves nothing. |
 | `src/client/lib/authSessionSignal.ts` | 24 | Announce only an epoch change — never identity, credentials, or tokens. |
-| `src/client/lib/blipContributors.ts` | 38 | Who is shown on a blip's avatar stack. |
+| `src/client/lib/blipContributors.ts` | 40 | Who is shown on a blip's avatar stack. |
 | `src/client/lib/blipCreateResponse.ts` | 33 | (no header comment; exports CreatedBlip) |
 | `src/client/lib/blipPagination.ts` | 35 | Collect every CouchDB bookmark page without silently losing descendants. |
 | `src/client/lib/capacitor-native.ts` | 254 | Capacitor native-shell glue for the Rizzoma Android / iOS apps. |
@@ -257,21 +257,23 @@ graph LR
 | `src/client/lib/inlineChildHandoff.ts` | 18 | Decide the next step while a topic-root Ctrl+Enter child moves from the |
 | `src/client/lib/inlineChildTypeahead.ts` | 172 | Ctrl+Enter type-ahead: keystrokes typed between Ctrl+Enter and the moment |
 | `src/client/lib/katexRender.ts` | 80 | Real LaTeX typesetting with KaTeX, loaded on demand. |
+| `src/client/lib/layoutUrl.ts` | 10 | Keep `?layout=rizzoma` on history URLs. A fragment-only URL ('#/topic/x') keeps the current path and query when |
 | `src/client/lib/logout.ts` | 35 | Ask any active Service Worker to clear cached responses on sign-out. |
 | `src/client/lib/offlineQueue.ts` | 846 | Auth-bound offline mutation queue. |
 | `src/client/lib/performance.d.ts` | 9 | — |
 | `src/client/lib/performance.ts` | 60 | Performance monitoring utilities |
 | `src/client/lib/readRule.ts` | 14 | The follow-the-green read rule, as SDS stated it on 4 Jul 2022 (Rizzoma@HCSS): |
 | `src/client/lib/renderLatex.ts` | 469 | LaTeX command (without the backslash) to the Unicode text that stands for it. Styling and spacing words map to "" or " ". |
-| `src/client/lib/sanitizeRichHtml.ts` | 254 | (no header comment; exports isSafeRichUrl) |
+| `src/client/lib/sanitizeRichHtml.ts` | 259 | (no header comment; exports isSafeRichUrl) |
 | `src/client/lib/sectionAttribution.ts` | 107 | Per-section author attribution for topic body blocks. |
 | `src/client/lib/socket.ts` | 290 | (no header comment; exports disconnectSocketForAuthTransition) |
+| `src/client/lib/threadMarkerGlue.ts` | 92 | Keeps an inline thread marker ([+]) on the line of the word before it, as in the original Rizzoma. |
 | `src/client/lib/topicExport.ts` | 186 | (no header comment; exports ExportBlip) |
 | `src/client/lib/topicLoadReconcile.ts` | 107 | Reconcile a topic reload with what THIS tab has itself written since the reload was requested. |
 | `src/client/lib/topicRoster.ts` | 36 | (no header comment; exports RosterPerson) |
 | `src/client/lib/upload.ts` | 97 | (no header comment; exports UploadResult) |
 | `src/client/lib/zipStore.ts` | 30 | Minimal ZIP writer (store, no compression) for the multi-topic export: enough for every unzip tool, no dependency. |
-| `src/client/main.tsx` | 464 | (no header comment; exports App) |
+| `src/client/main.tsx` | 461 | (no header comment; exports App) |
 | `src/client/rizzoma-main.tsx` | 7 | — |
 | `src/client/rizzoma.html` | 19 | — |
 | `src/client/settings.css` | 219 | settings.css - Authentic Rizzoma User Settings styling |
@@ -299,24 +301,25 @@ graph LR
 | `src/server/routes/mentions.ts` | 192 | Mentions Routes |
 | `src/server/routes/notifications.ts` | 309 | Notification Routes |
 | `src/server/routes/pollVotes.ts` | 164 | Reader votes on poll gadgets (23 Nov 2026, Hryhorii's report). |
-| `src/server/routes/search.ts` | 76 | GET /api/search?q=...&limit=20&offset=0[&mode=keyword] |
+| `src/server/routes/search.ts` | 82 | GET /api/search?q=...&limit=20&offset=0[&mode=words\|meaning\|both] (mode=keyword = words) |
 | `src/server/routes/tasks.ts` | 294 | Tasks Routes |
-| `src/server/routes/topics.ts` | 833 | — |
+| `src/server/routes/topics.ts` | 841 | — |
 | `src/server/routes/uploads.ts` | 351 | (no header comment; exports uploadsRouter) |
 | `src/server/routes/waves.ts` | 1194 | — |
 
-## Server lib (21)
+## Server lib (22)
 
 | File | Lines | Header / first fact |
 |---|---:|---|
-| `src/server/lib/access.ts` | 388 | (no header comment; exports ShareLevel) |
+| `src/server/lib/access.ts` | 431 | (no header comment; exports ShareLevel) |
 | `src/server/lib/authTickets.ts` | 74 | Short-lived one-time auth tickets used to bridge an OAuth flow that |
-| `src/server/lib/backupImport.ts` | 338 | .html). Admin-only by construction: it is a library for the CLI |
+| `src/server/lib/backupImport.ts` | 383 | .html). Admin-only by construction: it is a library for the CLI |
+| `src/server/lib/backupRefresh.ts` | 307 | Nightly refresh of topics imported from the ORIGINAL rizzoma.com backups (scripts ⁄ refresh-rizzoma-imports.mjs). |
 | `src/server/lib/bcrypt.ts` | 21 | Wrapper around bcrypt that prefers native module when available |
 | `src/server/lib/blbYjsValidation.ts` | 75 | (no header comment; exports isBlbProsemirrorDocument) |
 | `src/server/lib/collaborationProjection.ts` | 41 | (no header comment; exports COLLABORATION_STATE_DIGEST_HEADER) |
 | `src/server/lib/contentReferences.ts` | 245 | (no header comment; exports parseStoredContentReferences) |
-| `src/server/lib/couch.ts` | 195 | (no header comment; exports couchDbInfo) |
+| `src/server/lib/couch.ts` | 235 | (no header comment; exports couchDbInfo) |
 | `src/server/lib/editorPresence.ts` | 132 | (no header comment; exports EditorPresenceManager) |
 | `src/server/lib/gracefulShutdown.ts` | 25 | Stop realtime ingress, then drain HTTP sessions and persist collaborative |
 | `src/server/lib/invitations.ts` | 101 | (no header comment; exports INVITE_TOKEN_TTL_MS) |
@@ -327,7 +330,7 @@ graph LR
 | `src/server/lib/sectionAttribution.ts` | 137 | Server-side block text-hash + attribution stamping. |
 | `src/server/lib/sessionCredentials.ts` | 49 | (no header comment; exports CredentialVersionSession) |
 | `src/server/lib/socket.ts` | 1019 | — |
-| `src/server/lib/unread.ts` | 174 | Simple in-memory cache for unread counts (TTL: 30 seconds) |
+| `src/server/lib/unread.ts` | 256 | Simple in-memory cache for unread counts (TTL: 30 seconds) |
 | `src/server/lib/virusScan.ts` | 155 | Commands using clamd's `z` prefix are framed with one trailing NUL byte. |
 | `src/server/lib/yjsDocCache.ts` | 367 | — |
 
@@ -335,7 +338,7 @@ graph LR
 
 | File | Lines | Header / first fact |
 |---|---:|---|
-| `src/server/app.ts` | 225 | — |
+| `src/server/app.ts` | 228 | — |
 | `src/server/config.ts` | 25 | (no header comment; exports AppConfig) |
 | `src/server/couch_views/main/auth_by_user_id.js` | 20 | — |
 | `src/server/couch_views/main/blip.js` | 18 | — |
@@ -377,7 +380,7 @@ graph LR
 | `src/server/schemas/topic.ts` | 27 | Per-section author attribution sidecar returned to clients. Authorship is |
 | `src/server/schemas/wave.ts` | 69 | (no header comment; exports CreateWaveSchema) |
 | `src/server/search/queryParser.ts` | 375 | Search query language for Rizzoma (29 Nov 2026). |
-| `src/server/search/searchService.ts` | 370 | Search over blips (29 Nov 2026): keyword engine with a query language, meaning-based search and the two fused. |
+| `src/server/search/searchService.ts` | 493 | Search over blips (29 Nov 2026): keyword engine with a query language, meaning-based search and the two fused. |
 | `src/server/services/email.ts` | 513 | Email Notification Service |
 
 ## Shared (13)
@@ -389,7 +392,7 @@ graph LR
 | `src/shared/constants/textFormatting.js` | 40 | (no header comment; exports TextLevelParams) |
 | `src/shared/constants/textFormatting.ts` | 59 | Text formatting constants from original Rizzoma |
 | `src/shared/featureFlags.ts` | 54 | Feature flags for progressive rollout of Rizzoma core features |
-| `src/shared/secretMasking.ts` | 79 | Secret masking for search (29 Nov 2026). |
+| `src/shared/secretMasking.ts` | 84 | Secret masking for search (29 Nov 2026). |
 | `src/shared/topicProjectionGuard.ts` | 44 | Guard against the blank-placeholder overwrite (incident 2026-11-16). |
 | `src/shared/types/blips.d.ts` | 13 | (no header comment; exports BlipHistoryEntry) |
 | `src/shared/types/blips.js` | 2 | # sourceMappingURL=blips.js.map |
@@ -412,7 +415,7 @@ graph LR
 | `src/types/vitest.d.ts` | 4 | Minimal global types for vitest when typechecking test files |
 | `src/types/winston.d.ts` | 6 | — |
 
-## Tests (143)
+## Tests (148)
 
 | File | Lines | Header / first fact |
 |---|---:|---|
@@ -428,8 +431,9 @@ graph LR
 | `src/tests/client.RebuildPanel.test.tsx` | 98 | — |
 | `src/tests/client.RightToolsPanel.editMode.test.tsx` | 105 | — |
 | `src/tests/client.RightToolsPanel.followGreen.test.tsx` | 214 | — |
-| `src/tests/client.SearchResults.test.tsx` | 14 | — |
+| `src/tests/client.SearchResults.test.tsx` | 32 | — |
 | `src/tests/client.ShareModal.test.tsx` | 104 | — |
+| `src/tests/client.appFrameWidth.test.tsx` | 31 | @vitest-environment jsdom |
 | `src/tests/client.authCollaborationComponents.test.tsx` | 142 | — |
 | `src/tests/client.authCollaborationIntegration.test.tsx` | 94 | — |
 | `src/tests/client.authUiIsolation.test.tsx` | 180 | — |
@@ -438,7 +442,7 @@ graph LR
 | `src/tests/client.blbEditorInvariant.test.ts` | 264 | — |
 | `src/tests/client.blipBodyTypography.test.ts` | 90 | Blip body text (paragraphs, list items, nested list items, .blip-text, every ProseMirror |
 | `src/tests/client.blipClipboardStore.test.ts` | 34 | — |
-| `src/tests/client.blipContributors.test.ts` | 59 | — |
+| `src/tests/client.blipContributors.test.ts` | 68 | — |
 | `src/tests/client.blipCreateResponse.test.ts` | 38 | — |
 | `src/tests/client.blipPagination.test.ts` | 25 | — |
 | `src/tests/client.blipThreadNestedPointer.test.ts` | 29 | @vitest-environment jsdom |
@@ -473,6 +477,7 @@ graph LR
 | `src/tests/client.inviteMembers.test.tsx` | 121 | — |
 | `src/tests/client.katexRender.test.tsx` | 112 | @vitest-environment jsdom |
 | `src/tests/client.latexPlain.test.ts` | 103 | The topic list preview and the Mind Map show formulas as plain text. Hryhorii (23 Nov 2026) saw formulas as source; |
+| `src/tests/client.layoutUrl.test.ts` | 19 | — |
 | `src/tests/client.logoutSecurity.test.ts` | 34 | — |
 | `src/tests/client.milestone1Safety.test.tsx` | 87 | — |
 | `src/tests/client.milestone2Native.test.tsx` | 94 | — |
@@ -483,6 +488,7 @@ graph LR
 | `src/tests/client.participantAvatarCss.test.ts` | 23 | A participant photo is `position: absolute; inset: 0`. Its box must be positioned, or the photo covers the |
 | `src/tests/client.participantRoster.test.tsx` | 49 | — |
 | `src/tests/client.passwordResetBoot.test.tsx` | 92 | — |
+| `src/tests/client.phoneReadingWidth.test.ts` | 23 | 30 Nov 2026: nested blips were one word wide on a 390 px phone because every nested blip reserved ~138 px on the |
 | `src/tests/client.readRule.test.ts` | 33 | SDS, 4 Jul 2022: opening a green blip without clicking in it or changing anything leaves it green; |
 | `src/tests/client.referenceLists.test.tsx` | 94 | — |
 | `src/tests/client.richHtmlSanitizer.test.tsx` | 107 | — |
@@ -490,6 +496,7 @@ graph LR
 | `src/tests/client.socketAuthIsolation.test.ts` | 206 | — |
 | `src/tests/client.socketSession.test.ts` | 107 | — |
 | `src/tests/client.taskWidgetDurability.test.ts` | 271 | — |
+| `src/tests/client.threadMarkerGlue.test.ts` | 69 | — |
 | `src/tests/client.topicExport.authorName.test.ts` | 14 | — |
 | `src/tests/client.topicExport.test.ts` | 75 | — |
 | `src/tests/client.topicLoadReconcile.test.ts` | 96 | — |
@@ -527,12 +534,13 @@ graph LR
 | `src/tests/routes.waves.test.ts` | 61 | — |
 | `src/tests/routes.waves.unread.test.ts` | 312 | — |
 | `src/tests/scripts.ownerRecoverySecurity.test.ts` | 17 | — |
-| `src/tests/server.access.test.ts` | 258 | — |
+| `src/tests/server.access.test.ts` | 299 | — |
 | `src/tests/server.auth.displayName.test.ts` | 11 | — |
 | `src/tests/server.authOauth.test.ts` | 255 | — |
 | `src/tests/server.authRegistrationSecurity.test.ts` | 224 | — |
 | `src/tests/server.authTickets.test.ts` | 22 | — |
-| `src/tests/server.backupImport.test.ts` | 130 | — |
+| `src/tests/server.backupImport.test.ts` | 180 | — |
+| `src/tests/server.backupRefresh.test.ts` | 231 | A reply tree: [id, author, 'YYYY-M-D H:MM AM', text, children[]]; children hang on the reply's single bullet. |
 | `src/tests/server.blbYjsValidation.test.ts` | 61 | — |
 | `src/tests/server.blipSend.test.ts` | 100 | — |
 | `src/tests/server.contentReferences.test.ts` | 27 | — |
@@ -548,8 +556,8 @@ graph LR
 | `src/tests/server.passwordReset.test.ts` | 233 | — |
 | `src/tests/server.samlCrossSite.test.ts` | 113 | — |
 | `src/tests/server.samlSecurity.test.ts` | 34 | — |
-| `src/tests/server.searchAccess.test.ts` | 122 | Access is decided by the app's own rules: a person who is not a member of private topic "secret-topic" |
-| `src/tests/server.searchMasking.test.ts` | 68 | — |
+| `src/tests/server.searchAccess.test.ts` | 189 | Access is decided by the app's own rules: a person who is not a member of private topic "secret-topic" |
+| `src/tests/server.searchMasking.test.ts` | 79 | — |
 | `src/tests/server.searchQueryParser.test.ts` | 106 | — |
 | `src/tests/server.session.test.ts` | 185 | — |
 | `src/tests/server.sessionCredentialVersion.test.ts` | 90 | — |
