@@ -19,6 +19,8 @@
 # Nothing is shared with production. Production-mode Secure cookies need X-Forwarded-Proto:
 # https, so a local proxy on 8198 adds it in front of an SSH tunnel to 8199.
 #
+# The sweep and hand-build output go to screenshots/<stamp>-feature-sweep and
+# screenshots/<stamp>-handbuild-acceptance-react, where parity:gate looks for them.
 # Usage: scripts/suites-testserver.sh --sha <full-sha> [--parity-audit <PARITY_AUDIT.md>]
 # parity:gate needs a written audit (a person or model who looked at the comparison sheets).
 # It is required only when src/client changed since the live green release; otherwise the
@@ -122,8 +124,8 @@ export COUCHDB_URL COUCHDB_DB=rizzoma_sweep
 export RIZZOMA_BASE_URL=http://127.0.0.1:8198
 export RIZZOMA_E2E_USER=sweep-a@example.test RIZZOMA_E2E_USER_A=sweep-a@example.test RIZZOMA_E2E_USER_B=sweep-b@example.test
 export RIZZOMA_E2E_PASSWORD="$PW" RIZZOMA_E2E_BROWSERS=chromium
-export RIZZOMA_SWEEP_DIR="$OUT/visual-sweep" RIZZOMA_SWEEP_STAMP="$STAMP"
-export HB_BASE=http://127.0.0.1:8198 HB_EMAIL=sweep-a@example.test HB_PASS="$PW" HB_OUT="$OUT/handbuild-react" HB_RENDER=react
+export RIZZOMA_SWEEP_DIR="$ROOT/screenshots/$STAMP-feature-sweep" RIZZOMA_SWEEP_STAMP="$STAMP"
+export HB_BASE=http://127.0.0.1:8198 HB_EMAIL=sweep-a@example.test HB_PASS="$PW" HB_OUT="$ROOT/screenshots/$STAMP-handbuild-acceptance-react" HB_RENDER=react
 
 declare -A result
 run() {
@@ -153,7 +155,7 @@ run visual:coverage npm run visual:coverage
 run handbuild_acceptance node scripts/handbuild_acceptance.mjs
 
 state parity
-SWEEP_DIR="$OUT/visual-sweep"
+SWEEP_DIR="$RIZZOMA_SWEEP_DIR"
 [[ -d "$SWEEP_DIR" ]] || SWEEP_DIR="$(ls -td "$ROOT"/screenshots/*feature-sweep* 2>/dev/null | head -1)"
 if [[ -n "$SWEEP_DIR" ]] && RIZZOMA_REPO="$ROOT" python3 scripts/build_parity_comparisons.py "$SWEEP_DIR" > "$OUT/parity_comparisons.log" 2>&1 \
    && [[ "$(find "$SWEEP_DIR/legacy-current-comparisons" -name '*.png' | wc -l)" -ge 16 ]]; then
