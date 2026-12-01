@@ -17,6 +17,7 @@
 //
 // Idempotent: every id is derived from the original topic id and the position of the reply, so a second run
 // updates in place (or reports `unchanged`) and never duplicates.
+import { withContentGeneration, assertContentGeneration } from './contentGeneration.js';
 import { createHash } from 'node:crypto';
 import { parse } from 'parse5';
 import { ensureBlbHtml, ensureTopicBlbHtml } from '../../shared/blbContent.js';
@@ -256,8 +257,11 @@ export async function importParsedTopic(parsed: ParsedTopic, deps: ImportDeps, o
     const existing = await deps.getDoc(doc._id);
     if (!existing) { if (!dry) await deps.insertDoc(doc); return 'created'; }
     const canon = (d: any) => { const { _rev, ...rest } = d; return JSON.stringify(Object.keys(rest).sort().map((k) => [k, rest[k]])); };
-    const merged = { ...existing, ...doc };
+    // re-import: never reset the editor generation (doc carries 0); advance it when the content changes, or a saved
+    // editor copy of the old content stays valid and is saved back over the import (PASP root, 30 Nov 2026)
+    const merged = withContentGeneration(existing, { ...existing, ...doc });
     if (canon(merged) === canon(existing)) return 'unchanged';
+    assertContentGeneration(existing, merged);
     if (!dry) await deps.updateDoc({ ...merged, _rev: existing._rev });
     return 'updated';
   };

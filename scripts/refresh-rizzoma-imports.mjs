@@ -96,7 +96,14 @@ const deps = {
   findUserByEmail: async (email) => (await retry('user', () => find({ type: 'user', email }, { limit: 1 }, 60_000))).docs[0] || null,
 };
 
-const fileFor = (dir, id, ext) => fs.readdirSync(dir).find((f) => f.endsWith(`_${id}.${ext}`));
+// A renamed topic leaves its old export beside the new one (same id, different title): take the NEWEST file, never
+// the first by name ("Scraping-EVP-results-on-Parsehub_<id>.html" of Nov 2025 sorted before the current export and
+// made the topic look misaligned, HTML 451 vs JSON 593 replies, 30 Nov 2026).
+const fileFor = (dir, id, ext) => {
+  const all = fs.readdirSync(dir).filter((f) => f.endsWith(`_${id}.${ext}`));
+  if (all.length <= 1) return all[0];
+  return all.map((f) => [f, fs.statSync(path.join(dir, f)).mtimeMs]).sort((a, b) => b[1] - a[1])[0][0];
+};
 
 async function main() {
   const topics = readJson(`${STATE}/topics.json`);

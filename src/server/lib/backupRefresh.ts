@@ -22,6 +22,7 @@
 //   - unread: new blips get no read marker (so they show green to every participant); a blip whose original text
 //     changed loses its read markers; everything else keeps its read state.
 import { createHash } from 'node:crypto';
+import { assertContentGeneration } from './contentGeneration.js';
 import { importParsedTopic, type ParsedReply, type ParsedTopic } from './backupImport.js';
 
 export type JsonSeqItem = { id: string; ts: number | null };
@@ -174,8 +175,13 @@ export async function refreshTopic(args: {
   if (!state) {
     // first run: the app must already hold exactly what this backup gives, or we cannot tell imports from edits
     const missing = plannedIds.filter((id) => !byId.has(id)).length;
-    const differ = plannedIds.filter((id) => byId.has(id) && blipFingerprint(byId.get(id)) !== blipFingerprint(planned.get(id))).length;
-    if (missing || differ) return out('refused', { reason: `baseline differs from the backup (${missing} missing, ${differ} different); no state recorded` });
+    // A blip whose TEXT equals the backup but whose form differs (re-serialised by an editor save, as PASP's root on
+    // 30 Nov 2026) is not a content difference: it is recorded as is, and the next merge restores the original's form
+    // ("re-serialised here without a text change" below). Only a real text difference refuses, and the refusal names it.
+    const differIds = plannedIds.filter((id) => byId.has(id) && blipFingerprint(byId.get(id)) !== blipFingerprint(planned.get(id))
+      && blipCanonFp(byId.get(id)) !== blipCanonFp(planned.get(id)));
+    const differ = differIds.length;
+    if (missing || differ) return out('refused', { reason: `baseline differs from the backup (${missing} missing, ${differ} different${differ ? `: ${differIds.slice(0, 5).join(', ')}` : ''}); no state recorded` });
     if (args.dry) return out('baseline', { reason: 'dry run, nothing written' });
     const fp: Record<string, string> = {}; for (const [id, b] of byId) fp[id] = blipFingerprint(b);
     return out('baseline', { state: { topicId, snapshotMtime, count: plannedIds.length, map: mapNow, fp, topicFp: topicFingerprint(wave.topic), at: now,
@@ -282,6 +288,8 @@ export async function refreshTopic(args: {
   }
   if (args.dry) return out('refreshed', { reason: 'dry run, nothing written', ...summary, writes: writes.length });
 
+  // last line of defence: a content-changing write must advance the editor generation (see contentGeneration.ts)
+  for (const w of writes) assertContentGeneration(w._id === topicId ? wave.topic : byId.get(w._id), w);
   await deps.bulkWrite(writes);
   let cleared = 0;
   if (changedIds.length) {
