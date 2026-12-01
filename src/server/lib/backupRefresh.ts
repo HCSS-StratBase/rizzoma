@@ -257,7 +257,15 @@ export async function refreshTopic(args: {
     if (!topicKeep && topicFingerprint(wave.topic) !== topicFingerprint(tPlan) && topicCanonFp(wave.topic) === topicCanonFp(tPlan)) {
       // topic body re-serialised here without a text change (e.g. a stale editor copy wrote back an old structure)
       writes.push({ ...wave.topic, content: tPlan.content, _rev: wave.topic._rev, updatedAt: Math.max(lastTs, Number(wave.topic.updatedAt) || 0),
+        ...(tPlan.rootUpdatedAt ? { rootUpdatedAt: tPlan.rootUpdatedAt } : {}), ...(tPlan.rootAuthorAvatar ? { rootAuthorAvatar: tPlan.rootAuthorAvatar } : {}),
         yjsGeneration: (Number(wave.topic.yjsGeneration) || 0) + 1 });
+      repaired.push(topicId);
+    } else if (!topicKeep && ((tPlan.rootUpdatedAt && wave.topic.rootUpdatedAt !== tPlan.rootUpdatedAt)
+      || (tPlan.rootAuthorAvatar && wave.topic.rootAuthorAvatar !== tPlan.rootAuthorAvatar))) {
+      // the root blip's own date and picture come from the original; an editor save had dropped them (30 Nov 2026)
+      writes.push({ ...wave.topic, ...(tPlan.rootUpdatedAt ? { rootUpdatedAt: tPlan.rootUpdatedAt } : {}),
+        ...(tPlan.rootAuthorAvatar ? { rootAuthorAvatar: tPlan.rootAuthorAvatar } : {}),
+        updatedAt: Math.max(lastTs, Number(wave.topic.updatedAt) || 0) });
       repaired.push(topicId);
     } else if (newIds.length && lastTs > (Number(wave.topic.updatedAt) || 0)) writes.push({ ...wave.topic, updatedAt: lastTs });
   }

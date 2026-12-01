@@ -204,7 +204,13 @@ describe('nightly refresh of imported topics', () => {
     expect(r.repaired).toContain(TID);
     expect(String(w.store.get(TID).content)).not.toContain('<li><p></p><ul>');
     expect(w.store.get(TID).yjsGeneration).toBe(1);
-    const r2 = await run(w, v2, 3, r.state);                    // upstream changes B: applied, no conflict
+    expect(w.store.get(TID).rootUpdatedAt).toBe(t.rootUpdatedAt);
+    // an editor save that drops the root's own date: restored from the original on the next run
+    const t2 = w.store.get(TID); const { rootUpdatedAt: _drop, ...noDate } = t2; w.store.set(TID, noDate);
+    const r1b = await run(w, v1, 2.5, r.state);
+    expect(r1b.repaired).toContain(TID);
+    expect(w.store.get(TID).rootUpdatedAt).toBe(t.rootUpdatedAt);
+    const r2 = await run(w, v2, 3, r1b.state);                    // upstream changes B: applied, no conflict
     expect(r2.conflicts).toEqual([]);
     expect(blipByText(w.store, 'corrected upstream')._id).toBe(`${TID}:bi1`);
   });
