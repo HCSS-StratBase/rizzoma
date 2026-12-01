@@ -28,6 +28,7 @@ describe('display round 1 Dec 2026', () => {
     const block = css.slice(css.indexOf('solid bottom bar'));
     expect(block).toMatch(/\.mobile-view-content \.right-tools-container \{[\s\S]*background: #ffffff;/);
     expect(block).toMatch(/\.mobile-view-content \.rizzoma-topic-detail \{\s*padding-bottom: calc\(72px/);
+    expect(block).toMatch(/flex-direction: row !important;/);
   });
   it('phone: the root title leaves room for the avatar', () => {
     const css = read('src/client/components/RizzomaTopicDetail.css');
