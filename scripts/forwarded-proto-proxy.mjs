@@ -13,7 +13,9 @@ const server = http.createServer((req, res) => {
     res.writeHead(r.statusCode || 502, r.headers);
     r.pipe(res);
   });
-  up.on('error', () => { res.writeHead(502); res.end('proxy error'); });
+  up.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end('proxy error'); });
+  req.on('error', () => up.destroy());
+  res.on('error', () => up.destroy());
   req.pipe(up);
 });
 server.on('upgrade', (req, socket, head) => {
@@ -24,6 +26,12 @@ server.on('upgrade', (req, socket, head) => {
     if (head?.length) up.write(head);
     up.pipe(socket); socket.pipe(up);
   });
+  // A closed browser tab gives EPIPE/ECONNRESET on either side; never let that kill the proxy.
   up.on('error', () => socket.destroy());
+  socket.on('error', () => up.destroy());
+  up.on('close', () => socket.destroy());
+  socket.on('close', () => up.destroy());
 });
+server.on('clientError', (_err, socket) => socket.destroy());
+process.on('uncaughtException', (err) => console.error('[proxy] ignored', err.code || err.message));
 server.listen(from, '127.0.0.1', () => console.log(`[proxy] ${from} -> ${to} with X-Forwarded-Proto: https`));
