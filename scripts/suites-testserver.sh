@@ -19,6 +19,8 @@
 # Nothing is shared with production. Production-mode Secure cookies need X-Forwarded-Proto:
 # https, so a local proxy on 8198 adds it in front of an SSH tunnel to 8199.
 #
+# The sweep and hand-build output go to screenshots/<stamp>-feature-sweep and
+# screenshots/<stamp>-handbuild-acceptance-react, where parity:gate looks for them.
 # Usage: scripts/suites-testserver.sh --sha <full-sha> [--parity-audit <PARITY_AUDIT.md>]
 # parity:gate needs a written audit (a person or model who looked at the comparison sheets).
 # It is required only when src/client changed since the live green release; otherwise the
@@ -92,16 +94,15 @@ then
 fi
 completed_tasks=$((completed_tasks + 1))
 
+for port in 8198 8199 5994; do
+  if ss -ltn 2>/dev/null | grep -q "[:.]$port "; then
+    echo "[suites] REFUSED: local port $port is already taken (a leftover tunnel?): $(ss -ltnp 2>/dev/null | grep "[:.]$port " | head -1)" >&2; exit 4
+  fi
+done
 PW="$(ssh -o BatchMode=yes "$VPS" cat /root/sweeptest/user.pw)"
-ssh -o BatchMode=yes -o ExitOnForwardFailure=yes -N -L 8199:127.0.0.1:8199 -L 5995:127.0.0.1:5994 "$VPS" &
+ssh -o BatchMode=yes -o ControlMaster=no -o ControlPath=none -o ExitOnForwardFailure=yes -N -L 8199:127.0.0.1:8199 -L 5994:127.0.0.1:5994 "$VPS" &
 TUNNEL=$!
-# The smokes seed accounts straight in CouchDB: point them at the test server's own CouchDB (through the tunnel),
-# never at a local 5984. Credentials come from the root-only test env and are not printed.
-TEST_COUCH_URL="$(ssh -o BatchMode=yes "$VPS" "sed -n 's/^COUCHDB_URL=//p' /etc/rizzoma/sweeptest.env" | tr -d '\r' | sed -E 's#@127\.0\.0\.1:5994#@127.0.0.1:5995#; s#//127\.0\.0\.1:5994#//127.0.0.1:5995#')"
-TEST_COUCH_DB="$(ssh -o BatchMode=yes "$VPS" "sed -n 's/^COUCHDB_DB=//p' /etc/rizzoma/sweeptest.env" | tr -d '\r')"
-[[ -n "$TEST_COUCH_URL" && -n "$TEST_COUCH_DB" ]] || { echo "[suites] REFUSED: test CouchDB settings not found; no receipt" >&2; exit 4; }
-export COUCHDB_URL="$TEST_COUCH_URL" COUCHDB_DB="$TEST_COUCH_DB"
-node "$ROOT/scripts/forwarded-proto-proxy.mjs" 8198 8199 &
+node "$ROOT/scripts/forwarded-proto-proxy.mjs" 8198 8199 >"$OUT/proxy.log" 2>&1 &
 PROXY=$!
 cleanup() {
   kill "$TUNNEL" "$PROXY" 2>/dev/null || true
@@ -109,19 +110,22 @@ cleanup() {
   release_vps_lock
 }
 trap cleanup EXIT
-sleep 3
-if ! curl -fsS --max-time 5 -o /dev/null "$COUCHDB_URL/$COUCHDB_DB"; then
-  echo "[suites] REFUSED: test CouchDB not reachable through the tunnel; no receipt" >&2; exit 4
-fi
+# Wait up to 30 s for tunnel and proxy (ssh under ControlMaster auto would exit 0 at once).
+for _ in $(seq 1 30); do curl -fsS --max-time 3 http://127.0.0.1:8198/api/health >/dev/null 2>&1 && break; sleep 1; done
 if ! curl -fsS --max-time 5 http://127.0.0.1:8198/api/health >/dev/null; then
+  kill -0 "$TUNNEL" 2>/dev/null || echo "[suites] tunnel process exited" >&2
+  cat "$OUT/proxy.log" >&2 || true
   echo "[suites] REFUSED: proxy/tunnel to the test server is not answering; no receipt" >&2; exit 4
 fi
 
+# The smokes seed their accounts directly in CouchDB: point them at the test database (tunnelled 5994).
+COUCHDB_URL="$(ssh -o BatchMode=yes "$VPS" "sed -n 's/^COUCHDB_URL=//p' /etc/rizzoma/sweeptest.env")"
+export COUCHDB_URL COUCHDB_DB=rizzoma_sweep
 export RIZZOMA_BASE_URL=http://127.0.0.1:8198
 export RIZZOMA_E2E_USER=sweep-a@example.test RIZZOMA_E2E_USER_A=sweep-a@example.test RIZZOMA_E2E_USER_B=sweep-b@example.test
 export RIZZOMA_E2E_PASSWORD="$PW" RIZZOMA_E2E_BROWSERS=chromium
-export RIZZOMA_SWEEP_DIR="$OUT/visual-sweep" RIZZOMA_SWEEP_STAMP="$STAMP"
-export HB_BASE=http://127.0.0.1:8198 HB_EMAIL=sweep-a@example.test HB_PASS="$PW" HB_OUT="$OUT/handbuild-react" HB_RENDER=react
+export RIZZOMA_SWEEP_DIR="$ROOT/screenshots/$STAMP-feature-sweep" RIZZOMA_SWEEP_STAMP="$STAMP"
+export HB_BASE=http://127.0.0.1:8198 HB_EMAIL=sweep-a@example.test HB_PASS="$PW" HB_OUT="$ROOT/screenshots/$STAMP-handbuild-acceptance-react" HB_RENDER=react
 
 declare -A result
 run() {
@@ -151,7 +155,7 @@ run visual:coverage npm run visual:coverage
 run handbuild_acceptance node scripts/handbuild_acceptance.mjs
 
 state parity
-SWEEP_DIR="$OUT/visual-sweep"
+SWEEP_DIR="$RIZZOMA_SWEEP_DIR"
 [[ -d "$SWEEP_DIR" ]] || SWEEP_DIR="$(ls -td "$ROOT"/screenshots/*feature-sweep* 2>/dev/null | head -1)"
 if [[ -n "$SWEEP_DIR" ]] && RIZZOMA_REPO="$ROOT" python3 scripts/build_parity_comparisons.py "$SWEEP_DIR" > "$OUT/parity_comparisons.log" 2>&1 \
    && [[ "$(find "$SWEEP_DIR/legacy-current-comparisons" -name '*.png' | wc -l)" -ge 16 ]]; then
@@ -212,4 +216,7 @@ if [[ "$uploaded" = 1 ]]; then
   echo "[suites] receipt uploaded and checked: /var/lib/rizzoma-suites/receipts/$SHA.json (local copy $OUT/receipt.json)"
 else
   echo "[suites] receipt upload FAILED after 3 attempts; local copy $OUT/receipt.json" >&2; exit 6
+fi
+if ! grep -q '"verdict": "pass"' "$OUT/receipt.json"; then
+  echo "[suites] verdict FAIL: the receipt records the failure and deploy-vps.sh will refuse this SHA" >&2; exit 7
 fi
