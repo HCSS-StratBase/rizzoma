@@ -82,8 +82,14 @@ fi
 completed_tasks=$((completed_tasks + 1))
 
 PW="$(ssh -o BatchMode=yes "$VPS" cat /root/sweeptest/user.pw)"
-ssh -o BatchMode=yes -o ExitOnForwardFailure=yes -N -L 8199:127.0.0.1:8199 "$VPS" &
+ssh -o BatchMode=yes -o ExitOnForwardFailure=yes -N -L 8199:127.0.0.1:8199 -L 5995:127.0.0.1:5994 "$VPS" &
 TUNNEL=$!
+# The smokes seed accounts straight in CouchDB: point them at the test server's own CouchDB (through the tunnel),
+# never at a local 5984. Credentials come from the root-only test env and are not printed.
+TEST_COUCH_URL="$(ssh -o BatchMode=yes "$VPS" "sed -n 's/^COUCHDB_URL=//p' /etc/rizzoma/sweeptest.env" | tr -d '\r' | sed -E 's#@127\.0\.0\.1:5994#@127.0.0.1:5995#; s#//127\.0\.0\.1:5994#//127.0.0.1:5995#')"
+TEST_COUCH_DB="$(ssh -o BatchMode=yes "$VPS" "sed -n 's/^COUCHDB_DB=//p' /etc/rizzoma/sweeptest.env" | tr -d '\r')"
+[[ -n "$TEST_COUCH_URL" && -n "$TEST_COUCH_DB" ]] || { echo "[suites] REFUSED: test CouchDB settings not found; no receipt" >&2; exit 4; }
+export COUCHDB_URL="$TEST_COUCH_URL" COUCHDB_DB="$TEST_COUCH_DB"
 node "$ROOT/scripts/forwarded-proto-proxy.mjs" 8198 8199 &
 PROXY=$!
 cleanup() {
@@ -92,15 +98,18 @@ cleanup() {
 }
 trap cleanup EXIT
 sleep 3
-if ! curl -fsS --max-time 5 http://localhost:8198/api/health >/dev/null; then
+if ! curl -fsS --max-time 5 -o /dev/null "$COUCHDB_URL/$COUCHDB_DB"; then
+  echo "[suites] REFUSED: test CouchDB not reachable through the tunnel; no receipt" >&2; exit 4
+fi
+if ! curl -fsS --max-time 5 http://127.0.0.1:8198/api/health >/dev/null; then
   echo "[suites] REFUSED: proxy/tunnel to the test server is not answering; no receipt" >&2; exit 4
 fi
 
-export RIZZOMA_BASE_URL=http://localhost:8198
+export RIZZOMA_BASE_URL=http://127.0.0.1:8198
 export RIZZOMA_E2E_USER=sweep-a@example.test RIZZOMA_E2E_USER_A=sweep-a@example.test RIZZOMA_E2E_USER_B=sweep-b@example.test
 export RIZZOMA_E2E_PASSWORD="$PW" RIZZOMA_E2E_BROWSERS=chromium
 export RIZZOMA_SWEEP_DIR="$OUT/visual-sweep" RIZZOMA_SWEEP_STAMP="$STAMP"
-export HB_BASE=http://localhost:8198 HB_EMAIL=sweep-a@example.test HB_PASS="$PW" HB_OUT="$OUT/handbuild-react" HB_RENDER=react
+export HB_BASE=http://127.0.0.1:8198 HB_EMAIL=sweep-a@example.test HB_PASS="$PW" HB_OUT="$OUT/handbuild-react" HB_RENDER=react
 
 declare -A result
 run() {
