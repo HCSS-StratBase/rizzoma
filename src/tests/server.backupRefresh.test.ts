@@ -290,4 +290,19 @@ describe('nightly refresh of imported topics', () => {
     expect(w.store.get(`participant:wave:${TID}:user:user:lil`).role).toBe('editor');
     expect(blipByText(w.store, 'entry A').authorId).toBe('user:lil');
   });
+
+  it('giving SDS the ownership never changes a topic date, the root date or any blip date or author', async () => {
+    const plain = world(); const owned = world();
+    await importParsedTopic(parseBackupHtml(html(v1)), plain.importDeps, { accountsOnly: true, markRead: true, extraParticipants: extra });
+    await importParsedTopic(parseBackupHtml(html(v1)), owned.importDeps, { accountsOnly: true, markRead: true, extraParticipants: extra, owner: { id: LIL._id, email: LIL.email } });
+    const a = plain.store.get(TID); const b = owned.store.get(TID);
+    for (const k of ['createdAt', 'updatedAt', 'rootUpdatedAt']) expect(b[k]).toBe(a[k]);
+    const blips = (st: Map<string, any>) => [...st.values()].filter((d) => d.type === 'blip').map((d) => [d._id, d.authorId, d.createdAt, d.updatedAt]).sort();
+    expect(blips(owned.store)).toEqual(blips(plain.store));
+    // and again through a refresh
+    const run3 = (w: any, st: any, m: number) => refreshTopic({ topicId: TID, parsed: parseBackupHtml(html(v1)), seq: flattenBackupJson(json(v1)), snapshotMtime: m, state: st, deps: w.deps, extraParticipants: extra });
+    await run3(owned, null, 1);
+    const c = owned.store.get(TID);
+    for (const k of ['createdAt', 'updatedAt', 'rootUpdatedAt']) expect(c[k]).toBe(a[k]);
+  });
 });
