@@ -625,6 +625,7 @@ export function initSocket(server: HttpServer, allowedOrigins: string[], sharedS
           || p.update.length > MAX_COLLAB_UPDATE_BYTES
           || p.update.some((value: unknown) => !Number.isInteger(value) || Number(value) < 0 || Number(value) > 255)
         ) {
+          console.warn('[socket] blip:update rejected', { blipId, socketId: socket.id, error: p.update.length > MAX_COLLAB_UPDATE_BYTES ? 'update_too_large' : 'invalid_update', bytes: p.update.length });
           acknowledge?.({ ok: false, error: p.update.length > MAX_COLLAB_UPDATE_BYTES ? 'update_too_large' : 'invalid_update', blipId });
           return;
         }
@@ -662,6 +663,8 @@ export function initSocket(server: HttpServer, allowedOrigins: string[], sharedS
           const waveId = collabWaveByBlip.get(blipId);
           if (!isBlbYjsDocument(probe, Boolean(waveId && blipId === waveId))) {
             probe.destroy();
+            // named in the log so a rejected edit on a real topic can be diagnosed (SDS, 2 Dec 2026: "edit was rejected")
+            console.warn('[socket] blip:update rejected', { blipId, socketId: socket.id, error: 'invalid_blb_structure', generation: currentJoinedGeneration, bytes: update.length });
             acknowledge?.({ ok: false, error: 'invalid_blb_structure', blipId });
             return;
           }
@@ -678,6 +681,7 @@ export function initSocket(server: HttpServer, allowedOrigins: string[], sharedS
         });
       } catch (err) {
         console.error('[socket] blip:update error:', err);
+        console.warn('[socket] blip:update rejected', { blipId: String(p?.blipId || ''), socketId: socket.id, error: 'invalid_update', exception: String((err as any)?.message || err) });
         acknowledge?.({ ok: false, error: 'invalid_update' });
       }
     });

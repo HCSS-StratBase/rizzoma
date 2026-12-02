@@ -583,6 +583,8 @@ router.get('/:id/participants', async (req, res) => {
       { type: 'participant', waveId: id },
       { limit: 200, use_index: 'idx_participant_wave_user' },
     );
+    // an imported topic shows each person's picture from the ORIGINAL Rizzoma (recorded at import), as the original did
+    const importedAvatars: Record<string, string> = await getDoc<any>(id).then((t) => (t?.importedFrom?.avatars && typeof t.importedFrom.avatars === 'object' ? t.importedFrom.avatars : {})).catch(() => ({}));
     const visible = access.canManage
       ? (r.docs || [])
       : (r.docs || []).filter((participant) => (
@@ -601,7 +603,7 @@ router.get('/:id/participants', async (req, res) => {
           userId: participant.userId,
           email: participant.email,
           name: person?.name || undefined,
-          avatar: person?.avatar || undefined,
+          avatar: importedAvatars[participant.userId] || person?.avatar || undefined,
           role: participant.role,
           status: participant.status,
         };
@@ -611,7 +613,7 @@ router.get('/:id/participants', async (req, res) => {
         id: participant._id,
         userId: participant.userId,
         name: user?.name || undefined,
-        avatar: user?.avatar || undefined,
+        avatar: importedAvatars[participant.userId] || user?.avatar || undefined,
         role: participant.role,
         status: participant.status,
       };

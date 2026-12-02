@@ -58,10 +58,11 @@ describe('a blip put back by the reload overlay keeps its own author too', () =>
 });
 
 describe('imported blips carry the original picture', () => {
-  it('uses the blip author picture when the account here has none, and keeps an existing one', () => {
+  it('shows the blip author\'s picture of the ORIGINAL Rizzoma, also when the account here has another one (2 Dec 2026); blips written here carry none, so the account picture stays', () => {
     const plain = { id: 'u-l', email: 'l@x.org', name: 'Liliia', role: 'editor' } as any;
     const withPic = { ...plain, id: 'u-p', avatar: '/own.png' } as any;
     expect(contributorsForAuthor('u-l', 'Liliia', [plain], 'https://lh3.googleusercontent.com/a/l')[0]!.avatar).toBe('https://lh3.googleusercontent.com/a/l');
-    expect(contributorsForAuthor('u-p', 'P', [withPic], 'https://lh3.googleusercontent.com/a/p')[0]!.avatar).toBe('/own.png');
+    expect(contributorsForAuthor('u-p', 'P', [withPic], 'https://s3.amazonaws.com/rizzoma-rzavatars/avatars/p')[0]!.avatar).toBe('https://s3.amazonaws.com/rizzoma-rzavatars/avatars/p');
+    expect(contributorsForAuthor('u-p', 'P', [withPic])[0]!.avatar).toBe('/own.png');
   });
 });
