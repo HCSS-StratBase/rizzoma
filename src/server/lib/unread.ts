@@ -1,6 +1,8 @@
 import { find, viewKeys, ensureDesignDoc } from './couch.js';
 import type { Blip, BlipRead } from '../schemas/wave.js';
 
+export type UnreadTreeNode = { id: string; children?: UnreadTreeNode[] };
+
 export type WaveUnreadCounts = { total: number; unread: number; read: number };
 
 // Simple in-memory cache for unread counts (TTL: 30 seconds)
@@ -253,3 +255,23 @@ export function invalidateUnreadCacheForWave(waveId: string): void {
   }
   if (removed > 0) logUnread('invalidated', removed, 'cache entries for wave', waveId);
 }
+
+/**
+ * Parent links for every unread blip and each of its ancestors (child id -> parent id; the topic root has none).
+ * Follow-the-green needs them for two reasons: a folded blip is green while anything beneath it is unread, and Next
+ * must open the chain of folded blips above the target before it can show it.
+ */
+export function unreadParentLinks(roots: UnreadTreeNode[], unreadIds: Set<string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  const visit = (n: UnreadTreeNode, chain: string[]) => {
+    const id = n && n.id ? String(n.id) : '';
+    const next = id ? [...chain, id] : chain;
+    if (id && unreadIds.has(id)) {
+      for (let i = 1; i < next.length; i += 1) out[next[i]!] = next[i - 1]!;
+    }
+    (n.children || []).forEach((c) => visit(c, next));
+  };
+  (roots || []).forEach((r) => visit(r, []));
+  return out;
+}
+
