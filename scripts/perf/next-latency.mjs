@@ -108,6 +108,7 @@ const report = { base: BASE, width: WIDTH, at: new Date().toISOString(), topics:
 try {
   await login(page);
   for (const T of TOPICS) {
+    await page.goto('about:blank');
     await page.goto(`${BASE}/?layout=rizzoma#/topic/${T.id}`, { waitUntil: 'domcontentloaded' });
     await page.locator('button.next-button').first().waitFor({ timeout: 40000 });
     await sleep(6000);

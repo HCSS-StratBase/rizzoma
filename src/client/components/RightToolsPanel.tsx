@@ -262,14 +262,19 @@ function RightToolsPanelContent({
       const all = Array.from(document.querySelectorAll(`[data-blip-id="${cssEscape(id)}"]`)) as HTMLElement[];
       return all.find((el) => !el.classList.contains('child-blip-wrapper') && !el.classList.contains('collapsed') && isVisible(el)) || null;
     };
-    const waitShown = (id: string) => new Promise<HTMLElement | null>((resolve) => {
+    // `reopen` is called every few frames while waiting: an open request sent before the owning blip has registered its
+    // children is dropped, so it is sent again until the blip is on screen (it never closes a blip that is already open).
+    const waitShown = (id: string, reopen?: () => void) => new Promise<HTMLElement | null>((resolve) => {
       let attempts = 0;
       const check = () => {
         attempts++;
         const el = shownEl(id);
         if (el) resolve(el);
-        else if (attempts > 90) resolve(null);
-        else requestAnimationFrame(check);
+        else if (attempts > 150) resolve(null);
+        else {
+          if (reopen && attempts % 4 === 0) reopen();
+          requestAnimationFrame(check);
+        }
       };
       requestAnimationFrame(check);
     });
@@ -283,8 +288,9 @@ function RightToolsPanelContent({
       if (marker) {
         triedToOpen = true;
         marker.scrollIntoView({ behavior: 'auto', block: 'center' });
-        window.dispatchEvent(new CustomEvent('rizzoma:toggle-inline-blip', { detail: { threadId: id } }));
-        const el = await waitShown(id);
+        const open = () => window.dispatchEvent(new CustomEvent('rizzoma:open-inline-blip', { detail: { threadId: id } }));
+        open();
+        const el = await waitShown(id, open);
         return el ? { el, inline: true } : null;
       }
       const row = document.querySelector(`[data-blip-id="${cssEscape(id)}"] .blip-collapsed-row`) as HTMLElement | null;

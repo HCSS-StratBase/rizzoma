@@ -1328,6 +1328,18 @@ export function RizzomaBlip({
     return () => window.removeEventListener('rizzoma:toggle-inline-blip', handleToggleInline);
   }, [blip.id, inlineChildren, toggleInlineChild]);
 
+  // "Make sure it is open" (never closes). Follow-the-green sends this repeatedly until the blip is on screen: a toggle sent
+  // before the owning blip has registered its inline children is silently dropped, and a second toggle would close it again.
+  useEffect(() => {
+    const handleOpenInline = (e: Event) => {
+      const { threadId } = (e as CustomEvent).detail || {};
+      if (!threadId) return;
+      if (inlineChildren.some(c => c.id === threadId)) ensureInlineChildExpanded(threadId);
+    };
+    window.addEventListener('rizzoma:open-inline-blip', handleOpenInline);
+    return () => window.removeEventListener('rizzoma:open-inline-blip', handleOpenInline);
+  }, [inlineChildren, ensureInlineChildExpanded]);
+
   // Programmatic creation must be idempotent: retries/remounts should ensure
   // the child is open, never invert its state. User marker clicks still use
   // the toggle listener above.
