@@ -777,6 +777,11 @@ export function RizzomaBlip({
       // A delayed authoritative sync must land before any keystroke can create
       // a competing local CRDT root.
       editable: isEditing && collabReady,
+      // Build the editor in an effect after the first commit, not during render. A blip that Follow-the-green (or a click)
+      // opens is shown from its saved HTML at once; building a collaborative TipTap/ProseMirror editor for it took about
+      // 130 ms of the press before the person saw the blip. The extensions are fixed when the editor is built (the provider
+      // is created synchronously in render), so the Collaboration plugin set is the same as before.
+      immediatelyRender: false,
       editorProps: defaultEditorProps,
       onUpdate: ({ editor, transaction }: { editor: Editor; transaction: any }) => {
         // Skip auto-save during Y.Doc seeding (setContent triggers onUpdate)
