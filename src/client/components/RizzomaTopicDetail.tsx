@@ -2489,7 +2489,6 @@ function RizzomaTopicDetailState({
               contentContainerClassName="topic-blip-content"
               childContainerClassName="topic-blip-children"
               contentClassName="topic-content-view"
-              contentTitle={isAuthed ? 'Click or press Ctrl+E to edit' : undefined}
               onContentClick={() => {
                 if (isAuthed && !isEditingTopic) {
                   startEditingTopic();

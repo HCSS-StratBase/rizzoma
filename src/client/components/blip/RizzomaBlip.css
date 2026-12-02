@@ -1487,7 +1487,9 @@
   display: block;
   list-style: none;
   margin-top: 8px !important;
-  margin-bottom: 8px !important;
+  /* The original leaves about 36 px more room below an expanded inline blip (measured on SDS's screenshots of PASP,
+     2 Dec 2026: frame bottom to the next bullet 51 px against 15 px here, at 100% zoom). */
+  margin-bottom: 44px !important;
   clear: both;
 }
 
