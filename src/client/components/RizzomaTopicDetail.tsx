@@ -1467,7 +1467,10 @@ function RizzomaTopicDetailState({
   // Listen for refresh events from RizzomaBlip (e.g., after duplicate/paste)
   // Using direct load with throttle instead of debounced to avoid feedback loop
   useEffect(() => {
-    const handleRefresh = () => {
+    const handleRefresh = (event: Event) => {
+      // Reading a blip changes nothing in the topic itself: no reload of the whole topic (1,000 blips) per Next press.
+      const detail = (event as CustomEvent<{ reason?: string }>).detail;
+      if (detail?.reason === 'read') return;
       // Use direct load with force=true but fromSocket=true for throttling
       load(true, true);
     };

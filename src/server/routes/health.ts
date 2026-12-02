@@ -1,9 +1,28 @@
 import { Router } from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
 import { couchDatabaseInfo } from '../lib/couch.js';
 import { sessionStoreHealth } from '../middleware/session.js';
 import { virusScannerHealth } from '../lib/virusScan.js';
 
 const healthRouter = Router();
+
+// The commit this server runs (the release directory carries it in RELEASE_SHA). Public: no account data.
+let releaseSha: string | null = null;
+function readReleaseSha(): string {
+  if (releaseSha) return releaseSha;
+  for (const base of [process.cwd(), path.resolve(process.cwd(), '..')]) {
+    try {
+      const v = fs.readFileSync(path.join(base, 'RELEASE_SHA'), 'utf8').trim();
+      if (/^[0-9a-f]{7,40}$/.test(v)) { releaseSha = v; return v; }
+    } catch { /* try the next place */ }
+  }
+  return 'unknown';
+}
+healthRouter.get('/version', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ sha: readReleaseSha() });
+});
 
 const startedAt = Date.now();
 

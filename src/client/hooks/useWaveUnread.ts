@@ -84,9 +84,15 @@ export type WaveUnreadState = {
 export function useWaveUnread(waveId: string | null): WaveUnreadState {
   const [state, setState] = useState<Snapshot>(INITIAL_STATE);
   const userIdRef = useRef<string | null>(null);
+  // Blips whose read mark is still on its way to the server: a refreshed list must not bring them back as unread.
+  const pendingReadRef = useRef<Set<string>>(new Set());
+  // The newest unread list, read synchronously: a React state updater may run later than the line after setState, so
+  // "was it unread?" cannot be answered from inside the updater (it made a press skip its server write).
+  const latestUnreadRef = useRef<string[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const perfMode = isPerfMode();
+  latestUnreadRef.current = state.unreadIds;
 
   useEffect(() => {
     if (perfMode) {
@@ -135,15 +141,18 @@ export function useWaveUnread(waveId: string | null): WaveUnreadState {
         throw new Error(typeof resp.data === 'string' ? resp.data : 'unread_fetch_failed');
       }
       const data = resp.data as any;
-      const unreadIds = Array.isArray(data?.unread) ? (data.unread as any[]).map((id) => String(id)) : [];
+      const unreadIds = Array.isArray(data?.unread)
+        ? (data.unread as any[]).map((id) => String(id)).filter((id) => !pendingReadRef.current.has(id))
+        : [];
       dbg('refresh:success', { waveId, unreadCount: unreadIds.length, total: data?.total, read: data?.read });
       const parentOf: Record<string, string> = {};
       if (data?.parentOf && typeof data.parentOf === 'object') {
         for (const [child, parent] of Object.entries(data.parentOf as Record<string, unknown>)) parentOf[String(child)] = String(parent);
       }
       const positionOf: Record<string, number> = {};
-      if (Array.isArray(data?.positions)) {
-        (data.positions as unknown[]).forEach((pos, i) => { if (unreadIds[i] !== undefined && Number.isFinite(Number(pos))) positionOf[unreadIds[i]!] = Number(pos); });
+      if (Array.isArray(data?.positions) && Array.isArray(data?.unread)) {
+        const rawIds = (data.unread as any[]).map((id) => String(id));
+        (data.positions as unknown[]).forEach((pos, i) => { if (rawIds[i] !== undefined && Number.isFinite(Number(pos))) positionOf[rawIds[i]!] = Number(pos); });
       }
       setState((prev) => ({
         unreadIds,
@@ -232,12 +241,11 @@ export function useWaveUnread(waveId: string | null): WaveUnreadState {
   const markBlipRead = useCallback(async (blipId: string): Promise<MarkReadResult> => {
     if (perfMode) return { ok: true };
     if (!waveId || !blipId) return { ok: true };
-    let removed = false;
-    let snapshot: Snapshot | null = null;
+    if (pendingReadRef.current.has(blipId) || !latestUnreadRef.current.includes(blipId)) return { ok: true };
+    // Take it out of the list at once, so the count and the green markers do not wait for the server.
+    latestUnreadRef.current = latestUnreadRef.current.filter((id) => id !== blipId);
     setState((prev) => {
-      snapshot = prev;
       if (!prev.unreadIds.includes(blipId)) return prev;
-      removed = true;
       const nextUnread = prev.unreadIds.filter((id) => id !== blipId);
       dbg('markBlipRead:optimistic', { waveId, blipId, before: prev.unreadIds.length, after: nextUnread.length });
       return {
@@ -247,26 +255,30 @@ export function useWaveUnread(waveId: string | null): WaveUnreadState {
         version: prev.version + 1,
       };
     });
-    if (!removed) return { ok: true };
+    pendingReadRef.current.add(blipId);
     try {
       const resp = await api(`/api/waves/${encodeURIComponent(waveId)}/blips/${encodeURIComponent(blipId)}/read`, { method: 'POST' });
       if (!resp.ok) {
         throw new Error(typeof resp.data === 'string' ? resp.data : 'mark_read_failed');
       }
       dbg('markBlipRead:success', { waveId, blipId });
-      // Notify the left topics sidebar so its unread badges
-      // refresh — previously the badge kept showing the old count
-      // until the 60-second poll fired. 2026-04-14 task #39.
+      // Tell the topics list the count fell by one. Reading never changes the topic's content, so the open topic is not
+      // reloaded and the list does not refetch on every press (that cost a whole topic reload per click).
       if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('rizzoma:refresh-topics'));
+        window.dispatchEvent(new CustomEvent('rizzoma:refresh-topics', { detail: { reason: 'read', waveId, delta: -1 } }));
       }
       return { ok: true };
     } catch (error) {
       console.error('Failed to mark blip read', error);
-      if (snapshot) setState(snapshot);
+      // Put back only this blip: later presses may already have removed others.
+      setState((prev) => (prev.unreadIds.includes(blipId)
+        ? prev
+        : { ...prev, unreadIds: [blipId, ...prev.unreadIds], readCount: Math.max(0, prev.readCount - 1), version: prev.version + 1 }));
       toast('Follow-the-Green failed, please refresh', 'error');
       dbg('markBlipRead:rollback', { waveId, blipId });
       return { ok: false, error: error instanceof Error ? error.message : 'mark_read_failed' };
+    } finally {
+      pendingReadRef.current.delete(blipId);
     }
   }, [waveId, perfMode]);
 
@@ -298,7 +310,7 @@ export function useWaveUnread(waveId: string | null): WaveUnreadState {
       // Same sidebar-refresh trigger for the bulk mark-read path
       // (used by Mark-topic-as-read + Follow-the-Green Next).
       if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('rizzoma:refresh-topics'));
+        window.dispatchEvent(new CustomEvent('rizzoma:refresh-topics', { detail: { reason: 'read', waveId, delta: -removedCount } }));
       }
       return { ok: true };
     } catch (error) {

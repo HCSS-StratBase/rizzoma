@@ -70,6 +70,42 @@ describe('client: useWaveUnread', () => {
     document.body.innerHTML = '';
   });
 
+  it('a read mark tells the topics list the count fell, without asking anyone to reload the topic', async () => {
+    apiMock
+      .mockResolvedValueOnce({ ok: true, status: 200, data: { unread: ['b1', 'b2'], total: 2, read: 0 } })
+      .mockResolvedValueOnce({ ok: true, status: 200, data: {} });
+    subscribeBlipEventsMock.mockImplementation(() => () => {});
+    const seen: Array<{ reason?: string; waveId?: string; delta?: number } | undefined> = [];
+    const onRefresh = (e: Event) => { seen.push((e as CustomEvent).detail); };
+    window.addEventListener('rizzoma:refresh-topics', onRefresh);
+    const { getValue, root, container } = renderHook(() => useWaveUnread('wave-1'));
+    await act(async () => { await vi.runAllTimersAsync(); });
+    await act(async () => { await getValue().markBlipRead("b1"); });
+    window.removeEventListener('rizzoma:refresh-topics', onRefresh);
+    expect(seen).toEqual([{ reason: 'read', waveId: 'wave-1', delta: -1 }]);
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it('a refreshed list does not bring back a blip whose read mark is still on its way', async () => {
+    let finishMark!: (v: unknown) => void;
+    apiMock
+      .mockResolvedValueOnce({ ok: true, status: 200, data: { unread: ['b1', 'b2'], total: 2, read: 0 } })
+      .mockImplementationOnce(() => new Promise((resolve) => { finishMark = resolve; }))
+      .mockResolvedValueOnce({ ok: true, status: 200, data: { unread: ['b1', 'b2'], total: 2, read: 0 } });
+    subscribeBlipEventsMock.mockImplementation(() => () => {});
+    const { getValue, root, container } = renderHook(() => useWaveUnread('wave-1'));
+    await act(async () => { await vi.runAllTimersAsync(); });
+    let marking!: Promise<MarkReadResult>;
+    await act(async () => { marking = getValue().markBlipRead('b1'); });
+    expect(getValue().unreadIds).toEqual(['b2']);
+    await act(async () => { await getValue().refresh(); });
+    expect(getValue().unreadIds).toEqual(['b2']);
+    await act(async () => { finishMark({ ok: true, status: 200, data: {} }); await marking; });
+    act(() => root.unmount());
+    container.remove();
+  });
+
   it('loads unread state and exposes unreadIds/unreadSet', async () => {
     apiMock.mockResolvedValueOnce({
       ok: true,
@@ -180,7 +216,7 @@ describe('client: useWaveUnread', () => {
       ok: true,
       status: 200,
       data: { unread: largeUnread, total: largeUnread.length, read: 0 },
-    });
+    }).mockResolvedValueOnce({ ok: true, status: 200, data: {} });
     subscribeBlipEventsMock.mockImplementation(() => () => {});
 
     const { getValue, root, container } = renderHook(() => useWaveUnread('wave-large'));
