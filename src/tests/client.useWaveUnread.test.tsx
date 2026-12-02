@@ -106,6 +106,30 @@ describe('client: useWaveUnread', () => {
     container.remove();
   });
 
+  it('a silent refresh that finds the list the page already shows changes nothing (no state object, so no re-render)', async () => {
+    const payload = { unread: ['b1', 'b2'], total: 3, read: 1, parentOf: { b2: 'b1' }, positions: [1, 2] };
+    apiMock
+      .mockResolvedValueOnce({ ok: true, status: 200, data: payload })
+      .mockResolvedValueOnce({ ok: true, status: 200, data: { ...payload, parentOf: { ...payload.parentOf } } })
+      .mockResolvedValueOnce({ ok: true, status: 200, data: { ...payload, unread: ['b2'], positions: [2], read: 2 } });
+    subscribeBlipEventsMock.mockImplementation(() => () => {});
+    const { getValue, root, container } = renderHook(() => useWaveUnread('wave-1'));
+    await act(async () => { await vi.runAllTimersAsync(); });
+    const first = getValue();
+    expect(first.unreadIds).toEqual(['b1', 'b2']);
+    const versionBefore = first.version;
+    await act(async () => { await first.refresh({ silent: true }); });
+    // same answer: the very same array, the same version
+    expect(getValue().unreadIds).toBe(first.unreadIds);
+    expect(getValue().version).toBe(versionBefore);
+    // a different answer is taken
+    await act(async () => { await first.refresh({ silent: true }); });
+    expect(getValue().unreadIds).toEqual(['b2']);
+    expect(getValue().version).toBe(versionBefore + 1);
+    act(() => root.unmount());
+    container.remove();
+  });
+
   it('loads unread state and exposes unreadIds/unreadSet', async () => {
     apiMock.mockResolvedValueOnce({
       ok: true,
