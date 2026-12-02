@@ -352,6 +352,10 @@ export async function refreshTopic(args: {
         canonFp: { ...(state.canonFp || {}), ...Object.fromEntries([...byId].filter(([id]) => !local.has(id)).map(([id, b]) => [id, blipCanonFp(b)])) } } });
   }
   if (args.dry) return out('refreshed', { reason: 'dry run, nothing written', ...summary, writes: writes.length });
+  // a reply too large to show inline lives in two documents (preview blip + blip_fulltext): the refresh writes only the first, so a change
+  // to such a reply upstream is not merged here but re-imported with the importer, which writes both
+  const hugeWrite = writes.find((w) => w?.fullText && w._id !== topicId);
+  if (hugeWrite) return out('refused', { reason: `a very large reply (${hugeWrite._id}) changed upstream: re-import this topic with the importer; nothing written` });
 
   // last line of defence: a content-changing write must advance the editor generation (see contentGeneration.ts)
   for (const w of writes) assertContentGeneration(w._id === topicId ? wave.topic : byId.get(w._id), w);

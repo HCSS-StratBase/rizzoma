@@ -679,6 +679,30 @@ router.get('/:id/links', async (req, res): Promise<void> => {
   }
 });
 
+// GET /api/blips/:id/full-text - the full text of a reply too large to show inline (see HUGE_BLIP_BYTES in lib/backupImport.ts).
+// The blip itself holds a short preview and links here; the text is served as plain text so a browser does not build a DOM node per paragraph.
+router.get('/:id/full-text', requireAuth, async (req, res): Promise<void> => {
+  const id = req.params['id'] as string;
+  try {
+    const blip = await loadBlipDoc(id);
+    if ((blip as any).deleted) { res.status(410).json({ error: 'deleted', requestId: (req as any)?.id }); return; }
+    const access = await requireWaveAccess(req, res, blip.waveId, 'read');
+    if (!access) return;
+    const docId = String((blip as any).fullText?.docId || '');
+    if (!docId || docId !== `blip_fulltext:${id}`) { res.status(404).json({ error: 'no_full_text', requestId: (req as any)?.id }); return; }
+    const doc = await getDoc<any>(docId);
+    if (!doc || doc.type !== 'blip_fulltext' || doc.blipId !== id || typeof doc.text !== 'string') { res.status(404).json({ error: 'no_full_text', requestId: (req as any)?.id }); return; }
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.send(doc.text);
+  } catch (e: any) {
+    if (String(e?.message).startsWith('404')) { res.status(404).json({ error: 'not_found', requestId: (req as any)?.id }); return; }
+    res.status(500).json({ error: e?.message || 'full_text_error', requestId: (req as any)?.id });
+  }
+});
+
 // GET /api/blips/:id/history - Blip playback history
 router.get('/:id/history', requireAuth, async (req, res): Promise<void> => {
   try {
