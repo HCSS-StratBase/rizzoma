@@ -96,7 +96,8 @@ const notFound = (e) => String(e?.message || '').startsWith('404');
 
 // --- dependencies for the importer: FRESH topics are written in bulk (src/server/lib/batchImportDeps.ts), the rest document by document
 const raw = {
-  getDoc: async (id) => { try { return await retry('getDoc', () => getDoc(id)); } catch (e) { if (notFound(e)) return null; throw e; } },
+  // a missing document is an answer, not an error: it must not be retried (the retry wrapper rewrites the message)
+  getDoc: async (id) => retry('getDoc', async () => { try { return await getDoc(id); } catch (e) { if (notFound(e)) return null; throw e; } }),
   insertDoc: async (doc) => { await retry('insert', () => insertDoc(doc)); },
   updateDoc: async (doc) => { await retry('update', () => updateDoc(doc)); },
   findUserByEmail: async (email) => (await retry('user', () => find({ type: 'user', email }, { limit: 1 }, 60_000))).docs[0] || null,
@@ -138,6 +139,21 @@ const refreshDeps = {
   },
 };
 
+// RFC 4180 reader: the dashboard's scope file quotes titles and reasons that contain commas and line breaks
+export function parseCsv(text) {
+  const rows = []; let row = []; let cell = ''; let q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(cell); cell = ''; }
+    else if (c === '\n') { row.push(cell.replace(/\r$/, '')); rows.push(row); row = []; cell = ''; }
+    else cell += c;
+  }
+  if (cell || row.length) { row.push(cell.replace(/\r$/, '')); rows.push(row); }
+  return rows.filter((r) => r.length > 1 || (r[0] ?? '') !== '');
+}
+
 const fileFor = (id) => {
   const all = fs.readdirSync(JSON_DIR).filter((f) => f.endsWith(`_${id}.json`));
   if (!all.length) return null;
@@ -177,10 +193,10 @@ async function guardWait() {
 
 async function main() {
   // selection: default_on topics of the participants dashboard that are not in this app yet
-  const csv = fs.readFileSync(SCOPE, 'utf8').split('\n').slice(1).filter(Boolean);
-  const headers = fs.readFileSync(SCOPE, 'utf8').split('\n')[0].split(',');
-  const col = headers.indexOf('default_on');
-  const scope = csv.map((l) => l.split(',')).filter((r) => r.length > col && r[col].trim() === '1').map((r) => r[0].trim());
+  const rows = parseCsv(fs.readFileSync(SCOPE, 'utf8'));
+  const col = rows[0].indexOf('default_on'); const idCol = rows[0].indexOf('topic_id');
+  if (col < 0 || idCol < 0) throw new Error('stopping: the scope file has no topic_id / default_on column');
+  const scope = rows.slice(1).filter((r) => r.length > col && String(r[col]).trim() === '1').map((r) => String(r[idCol]).trim());
   const present = new Map((await findAll({ type: 'topic', importedFrom: { $exists: true } }, ['_id'])).map((d) => [d._id, true]));
   const done = new Set(readLines(`${STATE}/done.jsonl`).filter((x) => x.status === 'baseline').map((x) => x.id));
   const started = new Set(readLines(`${STATE}/started.jsonl`).map((x) => x.id));
