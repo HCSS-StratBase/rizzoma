@@ -210,4 +210,67 @@ describe('client: RightToolsPanel Follow-the-Green', () => {
     act(() => root.unmount());
     container.remove();
   });
+
+  it('reaches an unread blip folded inside a read, folded parent (opens the chain top-down) and keeps document order', async () => {
+    (FEATURES as any).FOLLOW_GREEN = true;
+    const toggled: string[] = [];
+    const collapsed: string[] = [];
+    // The topic root is shown and holds the [+] markers of a (folded) and of b (shown already, later in document order).
+    const root = document.createElement('div');
+    root.setAttribute('data-blip-id', 'root');
+    root.innerHTML = '<span class="blip-thread-marker" data-blip-thread="a">+</span>';
+    const b = document.createElement('div');
+    b.setAttribute('data-blip-id', 'b');
+    (b as any).scrollIntoView = vi.fn();
+    document.body.append(root, b);
+    const scrollSpy = vi.fn();
+    (Element.prototype as any).scrollIntoView = scrollSpy;
+    const onToggle = (e: Event) => {
+      const id = (e as CustomEvent).detail.threadId as string;
+      toggled.push(id);
+      if (id === 'a') {
+        const a = document.createElement('div');
+        a.setAttribute('data-blip-id', 'a');
+        a.innerHTML = '<span class="blip-thread-marker" data-blip-thread="a1">+</span>';
+        document.body.appendChild(a);
+      }
+      if (id === 'a1') {
+        const a1 = document.createElement('div');
+        a1.setAttribute('data-blip-id', 'a1');
+        document.body.appendChild(a1);
+      }
+    };
+    const onCollapse = (e: Event) => { collapsed.push((e as CustomEvent).detail.threadId); };
+    window.addEventListener('rizzoma:toggle-inline-blip', onToggle);
+    window.addEventListener('rizzoma:collapse-inline-blip', onCollapse);
+
+    const markBlipRead = vi.fn(async () => ({ ok: true }));
+    const unreadState = {
+      waveId: 'wave-1',
+      unreadIds: ['a1', 'b'],
+      unreadSet: new Set(['a1', 'b']),
+      greenSet: new Set(['a1', 'a', 'b', 'root']),
+      parentOf: { a1: 'a', a: 'root', b: 'root' },
+      total: 4, readCount: 2, loading: false, error: null, version: 1,
+      refresh: async () => {}, markBlipRead, markBlipsRead: async () => ({ ok: true }),
+    };
+    const { container, root: reactRoot } = renderElement(
+      <RightToolsPanel isAuthed={true} unreadState={unreadState as unknown as WaveUnreadState} />,
+    );
+    const button = container.querySelector('.next-button') as HTMLButtonElement;
+    await act(async () => {
+      button.click();
+      await new Promise((r) => setTimeout(r, 400));
+    });
+    // a1 comes first in document order although b is already on screen; a is opened before a1 and stays open.
+    expect(toggled).toEqual(['a', 'a1']);
+    expect(markBlipRead).toHaveBeenCalledTimes(1);
+    expect(markBlipRead).toHaveBeenCalledWith('a1');
+    expect(collapsed).toEqual([]);
+
+    window.removeEventListener('rizzoma:toggle-inline-blip', onToggle);
+    window.removeEventListener('rizzoma:collapse-inline-blip', onCollapse);
+    act(() => reactRoot.unmount());
+    container.remove();
+  });
 });

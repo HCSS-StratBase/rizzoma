@@ -110,10 +110,10 @@ describe('routes: /api/waves unread/next', () => {
         if (sel['type'] === 'blip') {
           const flatBlips = cloneBlips(waveBlips);
           const docs: any[] = [];
-          const flatten = (nodes: any[]) => {
+          const flatten = (nodes: any[], parentId: string | null = null) => {
             for (const n of nodes) {
-              docs.push({ _id: n.id, type: 'blip', waveId: sel['waveId'] || 'w1', content: n.content, createdAt: n.createdAt, updatedAt: n.updatedAt });
-              if (n.children) flatten(n.children);
+              docs.push({ _id: n.id, type: 'blip', waveId: sel['waveId'] || 'w1', parentId, content: n.content, createdAt: n.createdAt, updatedAt: n.updatedAt });
+              if (n.children) flatten(n.children, n.id);
             }
           };
           flatten(flatBlips);
@@ -178,7 +178,16 @@ describe('routes: /api/waves unread/next', () => {
     expect(body.unread).toEqual(['b1', 'b1a', 'b2']);
     expect(body.total).toBe(3);
     expect(body.read).toBe(0);
+    expect(body.parentOf).toEqual({ b1a: 'b1' });
     expect(selfFetchPaths).toEqual([]);
+  });
+
+  it('keeps the document order and reports the parent link of an unread child whose parent is read', async () => {
+    const readAt = Date.now() + 10_000;
+    readDocs = [{ _id: 'read:user:u1:wave:w1:blip:b1', type: 'read', userId: 'u1', waveId: 'w1', blipId: 'b1', readAt }];
+    const resp = await runRoute('GET', '/:id/unread', { params: { id: 'w1' } });
+    expect(resp.body.unread).toEqual(['b1a', 'b2']);
+    expect(resp.body.parentOf).toEqual({ b1a: 'b1' });
   });
 
   it('next returns first unread, then advances after marking read', async () => {

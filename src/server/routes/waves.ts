@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { find, getDoc, insertDoc, updateDoc, view } from '../lib/couch.js';
 import { emitEvent, refreshWaveSocketAccess } from '../lib/socket.js';
 import type { Blip, Wave, BlipRead, WaveParticipant } from '../schemas/wave.js';
-import { computeWaveUnreadCounts, invalidateUnreadCache } from '../lib/unread.js';
+import { computeWaveUnreadCounts, invalidateUnreadCache, unreadParentLinks } from '../lib/unread.js';
 import { upsertBlipReadMarker } from '../lib/readMarkers.js';
 import { sendInviteEmail } from '../services/email.js';
 import { noStore } from '../middleware/noStore.js';
@@ -382,7 +382,13 @@ router.get('/:id/unread', noStore, async (req, res) => {
     const readMap = new Map<string, number>();
     (r.docs || []).forEach((d) => readMap.set(String(d.blipId), Number((d as any).readAt || 0)));
     const unreadEntries = order.filter((entry) => entry.updatedAt > (readMap.get(entry.id) || 0));
-    res.json({ unread: unreadEntries.map((e) => e.id), total: order.length, read: order.length - unreadEntries.length });
+    const unreadIdList = unreadEntries.map((e) => e.id);
+    res.json({
+      unread: unreadIdList,
+      total: order.length,
+      read: order.length - unreadEntries.length,
+      parentOf: unreadParentLinks(roots, new Set(unreadIdList)),
+    });
   } catch (e: any) {
     res.status(500).json({ error: e?.message || 'unread_error', requestId: (req as any)?.id });
   }
