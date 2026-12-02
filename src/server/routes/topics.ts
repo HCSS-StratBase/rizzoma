@@ -32,6 +32,7 @@ import { readCollaborationProjection } from '../lib/collaborationProjection.js';
 import { yjsDocCache } from '../lib/yjsDocCache.js';
 import { ensureTopicBlbHtml, isTopicBlbHtml } from '../../shared/blbContent.js';
 import { isBlankPlaceholderOverwrite } from '../../shared/topicProjectionGuard.js';
+import { isMarkupOnlyChange } from '../lib/markupOnly.js';
 
 const CONTENT_REFERENCE_ERRORS = new Set([
   'invalid_mention_target',
@@ -718,11 +719,15 @@ router.patch('/:id', requireAuth, csrfProtect(), async (req, res): Promise<void>
         if (references) await reconcileStoredContentReferences(id, id, references, req.user!);
         return { r: { id: existing._id, rev: existing._rev }, next: existing, changed: false };
       }
+      // An editor opening an imported topic saves back the same text in other markup: that is not an edit, so the
+      // topic keeps its dates and section attribution (the root keeps the original date shown from the import).
+      const markupOnly = contentChanged && !titleChanged && !!(existing as any).importedFrom
+        && isMarkupOnlyChange(String(existing.content || ''), nextContent);
       const nowPatch = Date.now();
       // Authorship is server authority. Ignore any unknown client sidecar and
       // derive changed blocks from the stored old/new content plus this session.
       let nextSectionAttribution = existing.sectionAttribution;
-      if (contentChanged) {
+      if (contentChanged && !markupOnly) {
         nextSectionAttribution = diffAndStampAttribution({
           prevAttribution: existing.sectionAttribution,
           oldHtml: existing.content || '',
@@ -737,13 +742,13 @@ router.patch('/:id', requireAuth, csrfProtect(), async (req, res): Promise<void>
         content: nextContent,
         yjsGeneration: nextGeneration,
         sectionAttribution: nextSectionAttribution,
-        updatedAt: nowPatch,
+        updatedAt: markupOnly ? existing.updatedAt : nowPatch,
       };
       // an imported topic shows its root's original date until the root is really edited
-      if (contentChanged) delete (next as any).rootUpdatedAt;
+      if (contentChanged && !markupOnly) delete (next as any).rootUpdatedAt;
       const r = await updateDoc(next as any);
       if (references) await reconcileStoredContentReferences(id, id, references, req.user!);
-      return { r, next, changed: titleChanged || contentChanged };
+      return { r, next, changed: titleChanged || (contentChanged && !markupOnly) };
     });
     const { r, next, changed } = result;
     res.json({ id: r['id'], rev: r['rev'] });
