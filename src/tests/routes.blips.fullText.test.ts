@@ -44,6 +44,19 @@ describe('routes: full text of a reply too large to show inline', () => {
     expect(r.headers.get('x-content-type-options')).toBe('nosniff');
     expect(body).toBe(text);
   });
+  it('compresses the text for a client that accepts gzip and sends it as is otherwise', async () => {
+    const server = make('user-1').listen(0); const port = (server.address() as any).port;
+    const url = `http://127.0.0.1:${port}/api/blips/${encodeURIComponent('w1:bi1')}/full-text`;
+    const raw = await fetch(url, { headers: { 'accept-encoding': 'identity' } });
+    const rawBody = await raw.text();
+    const gz = await fetch(url, { headers: { 'accept-encoding': 'gzip' } });
+    const gzBody = await gz.text(); server.close();
+    expect(raw.headers.get('content-encoding')).toBeNull();
+    expect(rawBody).toBe(text);
+    expect(gz.headers.get('content-encoding')).toBe('gzip');
+    expect(gz.headers.get('vary')).toMatch(/Accept-Encoding/i);
+    expect(gzBody).toBe(text); // fetch inflates it; the same text arrives
+  });
   it('refuses a person who may not read the topic, a blip without a full text, and a blip pointing at another blip\'s text', async () => {
     const stranger = make('user-9').listen(0); const p1 = (stranger.address() as any).port;
     const denied = await fetch(`http://127.0.0.1:${p1}/api/blips/${encodeURIComponent('w1:bi1')}/full-text`); stranger.close();
