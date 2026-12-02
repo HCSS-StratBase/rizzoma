@@ -241,7 +241,7 @@ describe('client: RightToolsPanel Follow-the-Green', () => {
       }
     };
     const onCollapse = (e: Event) => { collapsed.push((e as CustomEvent).detail.threadId); };
-    window.addEventListener('rizzoma:toggle-inline-blip', onToggle);
+    window.addEventListener('rizzoma:open-inline-blip', onToggle);
     window.addEventListener('rizzoma:collapse-inline-blip', onCollapse);
 
     const markBlipRead = vi.fn(async () => ({ ok: true }));
@@ -268,8 +268,48 @@ describe('client: RightToolsPanel Follow-the-Green', () => {
     expect(markBlipRead).toHaveBeenCalledWith('a1');
     expect(collapsed).toEqual([]);
 
-    window.removeEventListener('rizzoma:toggle-inline-blip', onToggle);
+    window.removeEventListener('rizzoma:open-inline-blip', onToggle);
     window.removeEventListener('rizzoma:collapse-inline-blip', onCollapse);
+    act(() => reactRoot.unmount());
+    container.remove();
+  });
+
+  it('an open request that the owning blip drops is sent again, so Next does not wait out a timeout (first press on a deep blip)', async () => {
+    (FEATURES as any).FOLLOW_GREEN = true;
+    (Element.prototype as any).scrollIntoView = vi.fn();
+    const root = document.createElement('div');
+    root.setAttribute('data-blip-id', 'root');
+    root.innerHTML = '<span class="blip-thread-marker" data-blip-thread="a">+</span>';
+    document.body.appendChild(root);
+    let received = 0;
+    // The owner is not ready for the first two requests (as before its children are registered); the third is claimed.
+    const onOpen = (e: Event) => {
+      if ((e as CustomEvent).detail.threadId !== 'a') return;
+      received += 1;
+      if (received < 3) return;
+      const a = document.createElement('div');
+      a.setAttribute('data-blip-id', 'a');
+      document.body.appendChild(a);
+    };
+    window.addEventListener('rizzoma:open-inline-blip', onOpen);
+    const markBlipRead = vi.fn(async () => ({ ok: true }));
+    const unreadState = {
+      waveId: 'wave-1', unreadIds: ['a'], unreadSet: new Set(['a']), greenSet: new Set(['a', 'root']),
+      parentOf: { a: 'root' }, positionOf: { a: 1 }, total: 2, readCount: 1, loading: false, error: null, version: 1,
+      refresh: async () => {}, markBlipRead, markBlipsRead: async () => ({ ok: true }),
+    };
+    const { container, root: reactRoot } = renderElement(
+      <RightToolsPanel isAuthed={true} unreadState={unreadState as unknown as WaveUnreadState} />,
+    );
+    const started = Date.now();
+    await act(async () => {
+      (container.querySelector('.next-button') as HTMLButtonElement).click();
+      await new Promise((r) => setTimeout(r, 600));
+    });
+    expect(received).toBeGreaterThanOrEqual(3);
+    expect(markBlipRead).toHaveBeenCalledWith('a');
+    expect(Date.now() - started).toBeLessThan(1500);
+    window.removeEventListener('rizzoma:open-inline-blip', onOpen);
     act(() => reactRoot.unmount());
     container.remove();
   });
