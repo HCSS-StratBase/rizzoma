@@ -156,7 +156,7 @@ describe('client: RightToolsPanel Follow-the-Green', () => {
     const button = container.querySelector('.next-button') as HTMLButtonElement;
     await act(async () => {
       button.click();
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await new Promise((resolve) => setTimeout(resolve, 300));
     });
 
     expect(reload).toHaveBeenCalledTimes(1);

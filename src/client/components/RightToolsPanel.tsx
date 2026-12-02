@@ -263,18 +263,20 @@ function RightToolsPanelContent({
         attempts++;
         const el = shownEl(id);
         if (el) resolve(el);
-        else if (attempts > 40) resolve(null);
+        else if (attempts > 120) resolve(null);
         else requestAnimationFrame(check);
       };
       requestAnimationFrame(check);
     });
     // Opens one folded blip whose parent is already shown: through its [+] marker (inline) or its collapsed row (list).
+    let triedToOpen = false;
     const openOne = async (id: string): Promise<{ el: HTMLElement; inline: boolean } | null> => {
       const done = shownEl(id);
       if (done) return { el: done, inline: false };
       const markers = Array.from(document.querySelectorAll(`[data-blip-thread="${cssEscape(id)}"]`)) as HTMLElement[];
       const marker = markers.find(isVisible) || markers[0] || null;
       if (marker) {
+        triedToOpen = true;
         marker.scrollIntoView({ behavior: 'smooth', block: 'center' });
         window.dispatchEvent(new CustomEvent('rizzoma:toggle-inline-blip', { detail: { threadId: id } }));
         const el = await waitShown(id);
@@ -282,6 +284,7 @@ function RightToolsPanelContent({
       }
       const row = document.querySelector(`[data-blip-id="${cssEscape(id)}"] .blip-collapsed-row`) as HTMLElement | null;
       if (row) {
+        triedToOpen = true;
         row.click();
         const el = await waitShown(id);
         return el ? { el, inline: false } : null;
@@ -296,16 +299,25 @@ function RightToolsPanelContent({
       chain: string[];
     }> => {
       const candidates = localOrder ?? nextCandidates(unreadState?.unreadIds || [], serverNext);
-      for (const candidate of candidates.slice(0, 5)) {
+      const attempt = async (candidate: string) => {
         const chain = ancestorChain(parentOf, candidate);
-        let ok = true;
         for (const ancestor of chain) {
           if (shownEl(ancestor)) continue;
-          if (!(await openOne(ancestor))) { ok = false; break; }
+          if (!(await openOne(ancestor))) return null;
         }
-        if (!ok) continue;
         const opened = await openOne(candidate);
-        if (opened) return { nextUnreadId: candidate, target: opened.el, wasInline: opened.inline, chain };
+        return opened ? { nextUnreadId: candidate, target: opened.el, wasInline: opened.inline, chain } : null;
+      };
+      for (const candidate of candidates.slice(0, 5)) {
+        // A blip that was just opened can still be settling (an editor mounting inside it): try the same candidate
+        // once more before moving on, so no blip is jumped over and left green until the wrap.
+        triedToOpen = false;
+        let found = await attempt(candidate);
+        if (!found && triedToOpen) {
+          await new Promise((r) => setTimeout(r, 600));
+          found = await attempt(candidate);
+        }
+        if (found) return found;
       }
       return { nextUnreadId: null, target: null, wasInline: false, chain: [] };
     };
