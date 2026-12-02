@@ -383,11 +383,15 @@ router.get('/:id/unread', noStore, async (req, res) => {
     (r.docs || []).forEach((d) => readMap.set(String(d.blipId), Number((d as any).readAt || 0)));
     const unreadEntries = order.filter((entry) => entry.updatedAt > (readMap.get(entry.id) || 0));
     const unreadIdList = unreadEntries.map((e) => e.id);
+    const positionById = new Map(order.map((entry, index) => [entry.id, index] as const));
     res.json({
       unread: unreadIdList,
       total: order.length,
       read: order.length - unreadEntries.length,
       parentOf: unreadParentLinks(roots, new Set(unreadIdList)),
+      // Position of each unread blip in document order (aligned with `unread`), so the client can find "the next one
+      // after the blip I just read" without another round trip.
+      positions: unreadEntries.map((e) => positionById.get(e.id) ?? 0),
     });
   } catch (e: any) {
     res.status(500).json({ error: e?.message || 'unread_error', requestId: (req as any)?.id });

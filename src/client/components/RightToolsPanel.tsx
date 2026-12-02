@@ -3,7 +3,7 @@ import './RightToolsPanel.css';
 import type { WaveUnreadState } from '../hooks/useWaveUnread';
 import { emitWaveUnread } from '../lib/socket';
 import { api } from '../lib/api';
-import { ancestorChain, nextCandidates } from '../lib/followGreenPath';
+import { ancestorChain, candidatesAfterPosition, nextCandidates } from '../lib/followGreenPath';
 import { logoutCurrentSession } from '../lib/logout';
 import { GadgetPalette, type GadgetType } from './GadgetPalette';
 import { ShellAuthControls } from './ShellAuthControls';
@@ -213,6 +213,8 @@ function RightToolsPanelContent({
 
   // Track the last blip expanded by Follow-the-Green so we can collapse it before jumping to next
   const lastExpandedRef = useRef<{ blipId: string; isInline: boolean } | null>(null);
+  // The blip the last Next landed on and its place in document order, so the next click needs no extra request.
+  const lastTargetRef = useRef<{ id: string; position: number | null } | null>(null);
 
   const handleFollowGreen = async () => {
     // Synchronous lock first — guarantees no two clicks race past
@@ -234,7 +236,12 @@ function RightToolsPanelContent({
     const activeEl = document.querySelector('.blip-container.active[data-blip-id]');
     const cursor = activeEl?.getAttribute('data-blip-id') || lastExpandedRef.current?.blipId || null;
     let serverNext: string | null = null;
-    if (cursor && unreadState?.waveId) {
+    let localOrder: string[] | null = null;
+    const lastTarget = lastTargetRef.current;
+    if (cursor && lastTarget && lastTarget.id === cursor && lastTarget.position !== null) {
+      // The cursor is the blip the previous Next landed on: the order is known here, no round trip needed.
+      localOrder = candidatesAfterPosition(unreadState?.unreadIds || [], unreadState?.positionOf, lastTarget.position);
+    } else if (cursor && unreadState?.waveId) {
       try {
         const resp = await api(`/api/waves/${encodeURIComponent(unreadState.waveId)}/next?after=${encodeURIComponent(cursor)}`);
         const next = resp.ok ? (resp.data as { next?: string | null } | null)?.next : null;
@@ -288,7 +295,7 @@ function RightToolsPanelContent({
       wasInline: boolean;
       chain: string[];
     }> => {
-      const candidates = nextCandidates(unreadState?.unreadIds || [], serverNext);
+      const candidates = localOrder ?? nextCandidates(unreadState?.unreadIds || [], serverNext);
       for (const candidate of candidates.slice(0, 5)) {
         const chain = ancestorChain(parentOf, candidate);
         let ok = true;
@@ -316,7 +323,7 @@ function RightToolsPanelContent({
     };
 
     // Peek at the target's chain first so the previous blip is only folded when the target is not inside it.
-    const firstCandidate = nextCandidates(unreadState?.unreadIds || [], serverNext)[0];
+    const firstCandidate = (localOrder ?? nextCandidates(unreadState?.unreadIds || [], serverNext))[0];
     collapsePrevious(firstCandidate ? ancestorChain(parentOf, firstCandidate) : []);
 
     let { nextUnreadId, target, wasInline } = await locateUnreadTarget();
@@ -343,6 +350,7 @@ function RightToolsPanelContent({
 
     // Record what we expanded so we can collapse it on next jump
     lastExpandedRef.current = { blipId: nextUnreadId, isInline: wasInline };
+    lastTargetRef.current = { id: nextUnreadId, position: unreadState?.positionOf?.[nextUnreadId] ?? null };
 
     // Scroll to the blip
     target.scrollIntoView({ behavior: 'smooth', block: 'center' });

@@ -27,3 +27,22 @@ export function nextCandidates(unreadIds: readonly string[], serverNext: string 
   for (const id of unreadIds) if (!out.includes(id)) out.push(id);
   return out;
 }
+
+/**
+ * Candidate order when the cursor is a blip Next itself just read (its position was known before it left the list):
+ * the unread blips after it first, in document order, then the ones before it (the wrap to the top).
+ */
+export function candidatesAfterPosition(
+  unreadIds: readonly string[],
+  positionOf: Record<string, number> | undefined,
+  cursorPosition: number,
+): string[] {
+  if (!positionOf) return [...unreadIds];
+  const after: string[] = [];
+  const before: string[] = [];
+  for (const id of unreadIds) {
+    const pos = positionOf[id];
+    if (pos === undefined || pos > cursorPosition) after.push(id); else before.push(id);
+  }
+  return [...after, ...before];
+}
