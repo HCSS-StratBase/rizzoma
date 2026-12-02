@@ -373,7 +373,7 @@ try:
     r = json.load(open(path, encoding="utf-8"))
 except Exception as e:
     print(f"[deploy-vps] no suite receipt for {sha}: {e}", file=sys.stderr); sys.exit(1)
-required = ["test:collab", "test:follow-green", "test:toolbar-inline", "visual:sweep",
+required = ["test:collab", "test:follow-green", "test:toolbar-inline", "test:next-speed", "visual:sweep",
             "visual:coverage", "parity:comparisons", "parity:gate", "handbuild_acceptance"]
 bad = []
 if r.get("sha") != sha: bad.append("receipt is for another sha")
