@@ -21,6 +21,7 @@ import { readCollaborationProjection } from '../lib/collaborationProjection.js';
 import { yjsDocCache } from '../lib/yjsDocCache.js';
 import { ensureBlbHtml, isBlbHtml } from '../../shared/blbContent.js';
 import blipSendRouter from './blipSend.js';
+import { isMarkupOnlyChange } from '../lib/markupOnly.js';
 
 const CONTENT_REFERENCE_ERRORS = new Set([
   'invalid_mention_target',
@@ -478,16 +479,20 @@ router.put('/:id', requireAuth, csrfProtect(), async (req, res): Promise<void> =
         return { r: { id: blip._id || id, rev: blip._rev }, blip, updatedBlip: blip, changed: false };
       }
 
+      // an editor saving an imported blip back in other markup (same text, markers and formatting) is not an edit:
+      // the blip keeps its date, the topic is not touched and no history entry is written
+      const markupOnly = contentChanged && !!(blip as any).importedFrom
+        && isMarkupOnlyChange(String(blip.content || ''), nextContent);
       const updatedBlip: Blip & { _id: string; _rev?: string } = {
         ...blip,
         _id: blip._id || id,
         content: nextContent,
         yjsGeneration: nextGeneration,
-        updatedAt: Date.now()
+        updatedAt: markupOnly ? blip.updatedAt : Date.now()
       };
       const r = await updateDoc(updatedBlip as any);
       await reconcileStoredContentReferences(blip.waveId, id, references, req.user!);
-      return { r, blip, updatedBlip, changed: contentChanged };
+      return { r, blip, updatedBlip, changed: contentChanged && !markupOnly };
     });
     const { r, blip, updatedBlip, changed } = result;
     if (changed) {
