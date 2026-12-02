@@ -7,7 +7,8 @@ Per topic (ids from --ids, or every topic in <refresh-dir>/topics.json that has 
   parent      the blip's parent is the app blip of the reply's nearest ancestor reply (the root reply is the topic: parentId null);
   time        createdAt equals the JSON timestamp to the millisecond;
   author      authorName equals the JSON author name;
-  markers     the number of [+] thread markers in the blip equals the number of threads under that reply;
+  markers     the number of [+] thread markers in the blip equals the number of direct child replies of that reply (the importer
+              writes one marker per reply of a thread, as the original shows one per reply);
   text        letters and digits of the blip text equal the JSON text of that reply (the reply's own text nodes, tags, mentions, links),
               except where a gadget, file, task or an ordered list is involved (the app adds a label or a placeholder there): those are
               counted separately as 'expected-difference', everything else that differs is a MISMATCH and is listed;
@@ -67,7 +68,7 @@ def walk_replies(node, parent_reply, out, flags):
     """depth-first like the importer's plan: every reply with its nearest ancestor reply, its own text and its thread count"""
     t = node.get('type') if isinstance(node, dict) else None
     if t == 'reply':
-        rec = {'id': node['id'], 'parent': parent_reply, 'ts': node.get('timestamp'), 'author': (node.get('author') or {}).get('name', ''),
+        rec = {'id': node['id'], 'parent': parent_reply, 'ts': node.get('timestamp'), 'author': (node.get('author') or {}).get('name') or '', 'email': (node.get('author') or {}).get('email') or '',
                'threads': 0, 'text': [], 'special': set()}
         out.append(rec)
         def inner(n):
@@ -79,7 +80,7 @@ def walk_replies(node, parent_reply, out, flags):
                 return
             if nt == 'text': rec['text'].append(str(n.get('value', '')))
             elif nt == 'tag': rec['text'].append('#' + str(n.get('value', ''))); rec['special'].add('tag')
-            elif nt == 'recipient': rec['text'].append(str((n.get('user') or {}).get('name', ''))); rec['special'].add('mention')
+            elif nt == 'recipient': u = n.get('user') or {}; rec['text'].append(str(u.get('name') or u.get('email') or '')); rec['special'].add('mention')   # a mention without a name shows the address
             elif nt in ('gadget', 'file', 'task'): rec['special'].add(nt)
             elif nt == 'list' and n.get('subtype') == 'ordered': rec['special'].add('ordered')
             for c in n.get('nodes') or []: inner(c)
@@ -103,6 +104,8 @@ def check(tid):
     if len(reps) - 1 != len([b for b in blips.values() if not b.get('deleted')]):
         res['mismatches'].append(f'count: JSON {len(reps) - 1} replies below the root, app {len([b for b in blips.values() if not b.get("deleted")])} live blips')
     root_id = reps[0]['id'] if reps else None
+    kids = {}
+    for r in reps: kids[r['parent']] = kids.get(r['parent'], 0) + 1
     seen = set()
     for i, r in enumerate(reps):
         res['checked'] += 1
@@ -119,10 +122,10 @@ def check(tid):
                 import datetime
                 want = int(datetime.datetime.fromisoformat(r['ts'].replace('Z', '+00:00')).timestamp() * 1000)
                 if int(doc.get('createdAt') or 0) != want: res['mismatches'].append(f'time of {r["id"]}: app {doc.get("createdAt")}, JSON {want}')
-            if (doc.get('authorName') or '') != r['author']: res['mismatches'].append(f'author of {r["id"]}: app "{doc.get("authorName")}", JSON "{r["author"]}"')
+            if (doc.get('authorName') or '') != (r['author'] or (r.get('email') or '')): res['mismatches'].append(f'author of {r["id"]}: app "{doc.get("authorName")}", JSON "{r["author"]}"')
         content = doc.get('content') or ''
         markers = len(re.findall(r'data-blip-thread="', content))
-        if markers != r['threads']: res['mismatches'].append(f'markers of {r["id"]}: app {markers}, JSON threads {r["threads"]}')
+        if markers != kids.get(r['id'], 0): res['mismatches'].append(f'markers of {r["id"]}: app {markers}, JSON child replies {kids.get(r["id"], 0)}')
         a = html_text(content); j = alnum(' '.join(r['text']))
         if i == 0: j = alnum(' '.join([jd.get('title', '')] + r['text'])) if a.startswith(alnum(jd.get('title', ''))) else j
         if a != j:

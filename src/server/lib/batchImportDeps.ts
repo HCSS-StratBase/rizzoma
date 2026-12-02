@@ -17,15 +17,19 @@ export type RawStore = {
   bulkInsert(docs: any[]): Promise<void>;
 };
 
-export function bufferedImportDeps(topicId: string, fresh: boolean, raw: RawStore, opts: { flushSize?: number; userCache?: Map<string, any> } = {}) {
+export function bufferedImportDeps(topicId: string, fresh: boolean, raw: RawStore, opts: { flushSize?: number; flushBytes?: number; userCache?: Map<string, any> } = {}) {
   const flushSize = opts.flushSize ?? 400;
   const users = opts.userCache ?? new Map<string, any>();
   const buf: any[] = [];
+  let bufBytes = 0;
+  const maxBytes = opts.flushBytes ?? 3_000_000;   // chunks are limited by size as well as count: a few very large blips must not make one huge request
   const stats = { buffered: 0, bulkRequests: 0, direct: 0 };
   const ownDoc = (id: string) => String(id).includes(topicId);
   const flush = async () => {
     while (buf.length) {
-      const chunk = buf.splice(0, flushSize);
+      let n = 0; let bytes = 0;
+      while (n < buf.length && n < flushSize && (n === 0 || bytes + JSON.stringify(buf[n]).length <= maxBytes)) { bytes += JSON.stringify(buf[n]).length; n++; }
+      const chunk = buf.splice(0, n); bufBytes = Math.max(0, bufBytes - bytes);
       await raw.bulkInsert(chunk); stats.bulkRequests++;
     }
   };
@@ -36,7 +40,7 @@ export function bufferedImportDeps(topicId: string, fresh: boolean, raw: RawStor
       return raw.getDoc(id);
     },
     insertDoc: async (doc) => {
-      if (fresh && ownDoc(doc._id)) { buf.push(doc); stats.buffered++; if (buf.length >= flushSize) await flush(); return; }
+      if (fresh && ownDoc(doc._id)) { buf.push(doc); stats.buffered++; bufBytes += JSON.stringify(doc).length; if (buf.length >= flushSize || bufBytes >= maxBytes) await flush(); return; }
       await raw.insertDoc(doc); stats.direct++;
       if (doc.type === 'user') users.set(doc._id, doc);
     },

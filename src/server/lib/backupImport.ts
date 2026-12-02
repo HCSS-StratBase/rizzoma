@@ -249,6 +249,23 @@ const withMarkers = (html: string, childIds: string[][], uploads: Map<number, st
       return u ? `<img src="${escAttr(u)}" alt="${escAttr(name)}">` : `<em>[Image from the original Rizzoma, not stored: ${esc(name)}]</em>`;
     }));
 
+
+/** CouchDB refuses a document over its max_document_size (8 MB by default). One blip of the original (Resilience in the fields of cyber and
+ *  disinformation, a pasted batch log of 32,490 paragraphs, 32.6 MB) is larger than that. Such a blip is cut at a paragraph boundary and ends with a
+ *  visible notice; the full text stays in the original's backup file. Nothing is cut silently, and a smaller blip is never touched. */
+export const MAX_BLIP_HTML_BYTES = 6_000_000;
+export function limitBlipHtml(html: string, originalId: string, max = MAX_BLIP_HTML_BYTES): string {
+  const bytes = Buffer.byteLength(html, 'utf8');
+  if (bytes <= max) return html;
+  let cut = html.slice(0, Math.floor(max * 0.9));
+  const end = Math.max(cut.lastIndexOf('</p>'), cut.lastIndexOf('</li>'));
+  cut = end > 0 ? cut.slice(0, end + (cut.startsWith('</li>', end) ? 5 : 4)) : cut;
+  const open: string[] = [];
+  for (const m of cut.matchAll(/<(\/?)(ul|ol|li|blockquote)\b[^>]*>/g)) { if (m[1]) open.pop(); else open.push(m[2]!); }
+  const notice = `<p><em>[Cut by the import: this reply of the original (${esc(originalId)}) held ${(bytes / 1e6).toFixed(1)} MB of text, more than the database accepts for one blip. The full text is in the original's backup.]</em></p>`;
+  return cut + notice + open.reverse().map((t) => `</${t}>`).join('');
+}
+
 export async function importParsedTopic(parsed: ParsedTopic, deps: ImportDeps, opts: ImportOptions = {}): Promise<ImportReport> {
   const now = opts.now ?? Date.now();
   const topicId = `${opts.idPrefix ?? ''}${parsed.originalTopicId}`;
@@ -342,7 +359,7 @@ export async function importParsedTopic(parsed: ParsedTopic, deps: ImportDeps, o
     const created = p.reply.createdAt ?? firstTs;
     const r = await upsert({
       _id: p.id, type: 'blip', waveId: topicId, parentId: p.parentId,
-      content: ensureBlbHtml(withMarkers(p.reply.html, p.childIds, uploads, names)),
+      content: limitBlipHtml(ensureBlbHtml(withMarkers(p.reply.html, p.childIds, uploads, names)), p.reply.originalId ?? p.id),
       createdAt: created, updatedAt: created, yjsGeneration: 0,
       authorId: uid(p.reply.author), authorName: p.reply.author.name, ...(p.reply.author.avatar ? { authorAvatar: p.reply.author.avatar } : {}),
       deleted: false, isFoldedByDefault: true,

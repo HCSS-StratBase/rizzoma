@@ -70,3 +70,27 @@ describe('bulk import of a fresh topic', () => {
     await expect((async () => { await importParsedTopic(parsed, d.deps, opts); await d.flush(); })()).rejects.toThrow(/bulk write/);
   });
 });
+
+import { limitBlipHtml, MAX_BLIP_HTML_BYTES } from '../server/lib/backupImport';
+describe('oversize blips and byte-limited chunks', () => {
+  it('leaves a normal blip alone and cuts an oversized one at a paragraph with a visible notice and closed tags', () => {
+    const small = '<ul><li><p>one</p></li></ul>';
+    expect(limitBlipHtml(small, 'x')).toBe(small);
+    const big = '<ul><li>' + '<p>[2023-12-21] [INFO] Accumulated tokens: 1 | Moderately Related</p>'.repeat(120_000) + '</li></ul>';
+    expect(Buffer.byteLength(big)).toBeGreaterThan(MAX_BLIP_HTML_BYTES);
+    const out = limitBlipHtml(big, '0_b_big');
+    expect(Buffer.byteLength(out)).toBeLessThan(MAX_BLIP_HTML_BYTES);
+    expect(out).toContain('Cut by the import');
+    expect(out.endsWith('</li></ul>')).toBe(true);
+    expect((out.match(/<p>/g) || []).length).toBe((out.match(/<\/p>/g) || []).length);
+  });
+  it('splits a buffer into requests by bytes as well as count', async () => {
+    const s = store(); const sizes: number[] = [];
+    s.raw.bulkInsert = async (c) => { sizes.push(c.length); };
+    const d = bufferedImportDeps('t', true, s.raw, { flushSize: 400, flushBytes: 1000 });
+    for (let i = 0; i < 10; i++) await d.deps.insertDoc({ _id: `t:${i}`, type: 'blip', content: 'x'.repeat(400) });
+    await d.flush();
+    expect(sizes.reduce((a, b) => a + b, 0)).toBe(10);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(3);
+  });
+});
