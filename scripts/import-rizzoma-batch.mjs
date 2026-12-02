@@ -206,6 +206,8 @@ async function main() {
   todo = todo.slice(0, LIMIT);
   beat({ phase: 'topics', scope_size: scope.length });
   let sinceGuard = 0;
+  // a topic finished in an earlier run (done.jsonl) must be in the refresh set too (a stopped run can lose the last unsaved entries)
+  for (const id of done) if (!inRefresh.has(id) && fs.existsSync(`${REFRESH}/topics/${id}.json`)) { refreshTopics.push({ id, title: id }); inRefresh.add(id); }
   const owner = await (async () => {
     const c = (await find({ type: 'user', email: OWNER_EMAIL }, { limit: 10 })).docs; const d = c.find((u) => u.emailVerifiedAt) || c[0];
     return d ? { id: d._id, email: OWNER_EMAIL } : undefined;
