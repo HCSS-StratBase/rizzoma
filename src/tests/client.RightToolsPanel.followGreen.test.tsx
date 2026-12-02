@@ -273,4 +273,44 @@ describe('client: RightToolsPanel Follow-the-Green', () => {
     act(() => reactRoot.unmount());
     container.remove();
   });
+
+  it('opens a folded blip (collapsed container with a row) before reading it, and then its folded child', async () => {
+    (FEATURES as any).FOLLOW_GREEN = true;
+    const clicked: string[] = [];
+    (Element.prototype as any).scrollIntoView = vi.fn();
+    const fold = (id: string, parent: HTMLElement | null) => {
+      const el = document.createElement('div');
+      el.setAttribute('data-blip-id', id);
+      el.className = 'blip-container collapsed';
+      const row = document.createElement('div');
+      row.className = 'blip-collapsed-row';
+      row.addEventListener('click', () => {
+        clicked.push(id);
+        el.className = 'blip-container expanded';
+        row.remove();
+        if (id === 'a') fold('a1', el);
+      });
+      el.appendChild(row);
+      (parent ?? document.body).appendChild(el);
+    };
+    fold('a', null);
+    const markBlipRead = vi.fn(async () => ({ ok: true }));
+    const unreadState = {
+      waveId: 'wave-1', unreadIds: ['a', 'a1'], unreadSet: new Set(['a', 'a1']), greenSet: new Set(['a', 'a1']),
+      parentOf: { a1: 'a' }, positionOf: { a: 1, a1: 2 }, total: 3, readCount: 1, loading: false, error: null, version: 1,
+      refresh: async () => {}, markBlipRead, markBlipsRead: async () => ({ ok: true }),
+    };
+    const { container, root: reactRoot } = renderElement(
+      <RightToolsPanel isAuthed={true} unreadState={unreadState as unknown as WaveUnreadState} />,
+    );
+    const button = container.querySelector('.next-button') as HTMLButtonElement;
+    await act(async () => { button.click(); await new Promise((r) => setTimeout(r, 300)); });
+    expect(clicked).toEqual(['a']);
+    expect(markBlipRead).toHaveBeenCalledWith('a');
+    await act(async () => { button.click(); await new Promise((r) => setTimeout(r, 300)); });
+    expect(clicked).toEqual(['a', 'a1']);
+    expect(markBlipRead).toHaveBeenLastCalledWith('a1');
+    act(() => reactRoot.unmount());
+    container.remove();
+  });
 });

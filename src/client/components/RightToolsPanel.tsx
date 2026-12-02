@@ -252,10 +252,11 @@ function RightToolsPanelContent({
 
     const isVisible = (el: Element): boolean =>
       el.getClientRects().length > 0 || (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent));
-    // A blip is shown when its own container is on screen; the wrapper of a collapsed list child only carries the id.
+    // A blip is shown when its own container is on screen and open; a folded blip keeps its container (with a collapsed row
+    // inside) and the wrapper of a collapsed list child only carries the id.
     const shownEl = (id: string): HTMLElement | null => {
       const all = Array.from(document.querySelectorAll(`[data-blip-id="${cssEscape(id)}"]`)) as HTMLElement[];
-      return all.find((el) => !el.classList.contains('child-blip-wrapper') && isVisible(el)) || null;
+      return all.find((el) => !el.classList.contains('child-blip-wrapper') && !el.classList.contains('collapsed') && isVisible(el)) || null;
     };
     const waitShown = (id: string) => new Promise<HTMLElement | null>((resolve) => {
       let attempts = 0;
