@@ -30,6 +30,7 @@ import {
   setInlineCommentsVisibility,
   subscribeInlineCommentsVisibility
 } from '../editor/inlineCommentsVisibility';
+import { loadInlineCommentsPrefs, waveIdOfBlip } from '../../lib/wavePrefs';
 import {
   getCollapsePreference,
   getCollapsePreferenceMetadata,
@@ -110,6 +111,12 @@ export function getGlobalActiveBlipId(): string | null {
   return globalActiveBlipId;
 }
 
+// Creating an Intl formatter is slow (about a millisecond); the old code made one per call and every blip calls this on
+// every render, which was 140 ms of one press of Next on PASP. One formatter per shape, made once.
+const TIME_FMT = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' });
+const MONTH_FMT = new Intl.DateTimeFormat('en-US', { month: 'short' });
+const MONTH_YEAR_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' });
+
 export function formatRizzomaDate(timestamp: number | undefined): string {
   if (!timestamp) return '';
   const d = new Date(timestamp);
@@ -119,12 +126,12 @@ export function formatRizzomaDate(timestamp: number | undefined): string {
     d.getMonth() === now.getMonth() &&
     d.getDate() === now.getDate()
   ) {
-    return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    return TIME_FMT.format(d);
   }
   if (d.getFullYear() === now.getFullYear()) {
-    return `${d.getDate()} ${d.toLocaleDateString('en-US', { month: 'short' })}`;
+    return `${d.getDate()} ${MONTH_FMT.format(d)}`;
   }
-  return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+  return MONTH_YEAR_FMT.format(d);
 }
 
 function ContributorAvatar({
@@ -2010,6 +2017,9 @@ export function RizzomaBlip({
 
   useEffect(() => {
     if (!shouldSyncServerBlipPreferences) return undefined;
+    // The topic's blip list already carries each blip's collapse-by-default value (initialCollapsePreference above reads
+    // it), so asking the server again for every blip that gets opened was a request that only repeated the answer.
+    if (typeof blip.isFoldedByDefault === 'boolean') return undefined;
     let cancelled = false;
     const requestStartedAt = Date.now();
     const syncPreference = async () => {
@@ -2110,9 +2120,19 @@ export function RizzomaBlip({
     const fetchVisibility = async () => {
       try {
         const localValue = getInlineCommentsVisibilityFromStorage(blip.id);
-        const response = await api<{ isVisible?: boolean; source?: 'user' | 'default' }>(
-          `/api/blips/${encodeURIComponent(blip.id)}/inline-comments-visibility`
-        );
+        // One request per topic (cached), not one per blip; the per-blip request stays as the fallback.
+        const waveId = waveIdOfBlip(blip.id);
+        const wavePrefs = waveId ? await loadInlineCommentsPrefs(waveId) : null;
+        if (cancelled) return;
+        let response: { ok: boolean; data?: unknown };
+        if (wavePrefs) {
+          const saved = Object.prototype.hasOwnProperty.call(wavePrefs, blip.id);
+          response = { ok: true, data: { isVisible: saved ? wavePrefs[blip.id] : true, source: saved ? 'user' : 'default' } };
+        } else {
+          response = await api<{ isVisible?: boolean; source?: 'user' | 'default' }>(
+            `/api/blips/${encodeURIComponent(blip.id)}/inline-comments-visibility`
+          );
+        }
         if (!response.ok || cancelled) return;
         if (inlineVisibilityUpdatedAtRef.current > requestStartedAt) return;
         const payload = response.data && typeof response.data === 'object'

@@ -38,6 +38,19 @@ const INITIAL_STATE: Snapshot = {
   version: 0,
 };
 
+const sameList = (a: readonly string[], b: readonly string[]): boolean => {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
+  return true;
+};
+const sameMap = <T,>(a: Record<string, T>, b: Record<string, T>): boolean => {
+  let n = 0;
+  for (const k in a) { n += 1; if (a[k] !== b[k]) return false; }
+  let m = 0;
+  for (const _k in b) m += 1; // eslint-disable-line @typescript-eslint/no-unused-vars
+  return n === m;
+};
+
 const DEBUG_KEY = 'rizzoma:debug:unread';
 const isPerfMode = (): boolean => {
   try {
@@ -75,7 +88,7 @@ export type WaveUnreadState = {
   loading: boolean;
   error: string | null;
   version: number;
-  refresh: () => Promise<void>;
+  refresh: (opts?: { silent?: boolean }) => Promise<void>;
   markBlipRead: (blipId: string) => Promise<MarkReadResult>;
   markBlipsRead: (blipIds: string[]) => Promise<MarkReadResult>;
   forceClear: () => void;
@@ -121,7 +134,10 @@ export function useWaveUnread(waveId: string | null): WaveUnreadState {
     setState(INITIAL_STATE);
   }, []);
 
-  const refresh = useCallback(async () => {
+  // `silent` is for refreshes the page asks for by itself (a socket event): no loading flicker, and nothing is changed
+  // (so nothing re-renders) when the server's list is the one the page already shows. After a press of Next the server's
+  // answer is exactly the list the page built optimistically, so the echo of our own write costs a request, not a commit.
+  const refresh = useCallback(async (opts?: { silent?: boolean }) => {
     if (perfMode) {
       resetState();
       return;
@@ -130,40 +146,42 @@ export function useWaveUnread(waveId: string | null): WaveUnreadState {
       resetState();
       return;
     }
+    const silent = opts?.silent === true;
     dbg('refresh:start', { waveId });
     if (typeof window !== 'undefined') {
       try { (window as any).__rizzomaUnreadLastRefresh = Date.now(); } catch {}
     }
-    setState((prev) => ({ ...prev, loading: true, error: null }));
+    if (!silent) setState((prev) => ({ ...prev, loading: true, error: null }));
     try {
       const resp = await api(`/api/waves/${encodeURIComponent(waveId)}/unread`);
       if (!resp.ok) {
         throw new Error(typeof resp.data === 'string' ? resp.data : 'unread_fetch_failed');
       }
       const data = resp.data as any;
-      const unreadIds = Array.isArray(data?.unread)
-        ? (data.unread as any[]).map((id) => String(id)).filter((id) => !pendingReadRef.current.has(id))
-        : [];
+      const rawIds: string[] = Array.isArray(data?.unread) ? (data.unread as string[]) : [];
+      const pending = pendingReadRef.current;
+      const unreadIds = pending.size > 0 ? rawIds.filter((id) => !pending.has(id)) : rawIds;
       dbg('refresh:success', { waveId, unreadCount: unreadIds.length, total: data?.total, read: data?.read });
-      const parentOf: Record<string, string> = {};
-      if (data?.parentOf && typeof data.parentOf === 'object') {
-        for (const [child, parent] of Object.entries(data.parentOf as Record<string, unknown>)) parentOf[String(child)] = String(parent);
-      }
+      // The server sends plain string maps; they are used as they come instead of being copied entry by entry.
+      const parentOf: Record<string, string> = data?.parentOf && typeof data.parentOf === 'object' ? data.parentOf : {};
       const positionOf: Record<string, number> = {};
-      if (Array.isArray(data?.positions) && Array.isArray(data?.unread)) {
-        const rawIds = (data.unread as any[]).map((id) => String(id));
-        (data.positions as unknown[]).forEach((pos, i) => { if (rawIds[i] !== undefined && Number.isFinite(Number(pos))) positionOf[rawIds[i]!] = Number(pos); });
+      if (Array.isArray(data?.positions)) {
+        const positions = data.positions as unknown[];
+        for (let i = 0; i < positions.length; i += 1) {
+          const id = rawIds[i];
+          const pos = Number(positions[i]);
+          if (id !== undefined && Number.isFinite(pos)) positionOf[id] = pos;
+        }
       }
-      setState((prev) => ({
-        unreadIds,
-        parentOf,
-        positionOf,
-        total: Number(data?.total || 0),
-        readCount: Number(data?.read || 0),
-        loading: false,
-        error: null,
-        version: prev.version + 1,
-      }));
+      const total = Number(data?.total || 0);
+      const readCount = Number(data?.read || 0);
+      setState((prev) => {
+        if (
+          silent && !prev.loading && prev.error === null && prev.total === total && prev.readCount === readCount
+          && sameList(prev.unreadIds, unreadIds) && sameMap(prev.parentOf, parentOf) && sameMap(prev.positionOf, positionOf)
+        ) return prev;
+        return { unreadIds, parentOf, positionOf, total, readCount, loading: false, error: null, version: prev.version + 1 };
+      });
     } catch (error) {
       console.error('Failed to refresh unread state', error);
       setState((prev) => ({
@@ -193,7 +211,7 @@ export function useWaveUnread(waveId: string | null): WaveUnreadState {
   useEffect(() => {
     debouncedRefreshRef.current = debounce(() => {
       dbg('debounced:refresh');
-      void refresh();
+      void refresh({ silent: true });
     }, 2000); // 2 second debounce for socket-triggered refreshes
     return () => {
       debouncedRefreshRef.current?.cancel();

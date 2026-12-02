@@ -146,6 +146,52 @@ export interface InlineHtmlRenderOptions {
  *
  * No portals. No useLayoutEffect DOM mutation. Single React-owned tree.
  */
+/**
+ * The parsed, sanitised and glued tree of one blip's HTML, plus two lookups over its [+] markers. All of it depends only on
+ * the HTML string and the walk never changes the tree, so it is kept per HTML string: a blip that re-renders ten times while
+ * Next opens its neighbours is parsed once, and finding the markers inside an element is a map lookup, not a query of the
+ * whole subtree for every element (that was quadratic and about half of the render cost of a big blip).
+ */
+type PreparedHtml = {
+  container: HTMLElement;
+  /** every thread marker id inside an element's subtree, in document order */
+  subtreeMarkers: Map<Element, string[]>;
+  /** marker ids whose closest list item (or paragraph) is the element, in document order */
+  ownedMarkers: Map<Element, string[]>;
+};
+const PREPARED_HTML_LIMIT = 300;
+const preparedHtml = new Map<string, PreparedHtml>();
+
+function prepareInlineHtml(html: string): PreparedHtml {
+  const hit = preparedHtml.get(html);
+  if (hit) { preparedHtml.delete(html); preparedHtml.set(html, hit); return hit; }
+  const container = document.createElement('div');
+  container.innerHTML = sanitizeRichHtml(html);
+  // keep each [+] on the line of the word before it (see lib/threadMarkerGlue.ts)
+  glueThreadMarkers(container, '.blip-thread-marker');
+  const subtreeMarkers = new Map<Element, string[]>();
+  const ownedMarkers = new Map<Element, string[]>();
+  container.querySelectorAll('.blip-thread-marker[data-blip-thread]').forEach((marker) => {
+    const id = marker.getAttribute('data-blip-thread') || '';
+    if (!id) return;
+    for (let a: Element | null = marker.parentElement; a; a = a.parentElement) {
+      const list = subtreeMarkers.get(a);
+      if (list) list.push(id); else subtreeMarkers.set(a, [id]);
+      if (a === container) break;
+    }
+    // Anchor to the marker's CLOSEST block owner: its nearest <li>, or its nearest <p> when it is in no list item.
+    const owner = marker.closest('li') || marker.closest('p');
+    if (owner) {
+      const list = ownedMarkers.get(owner);
+      if (list) list.push(id); else ownedMarkers.set(owner, [id]);
+    }
+  });
+  const entry: PreparedHtml = { container, subtreeMarkers, ownedMarkers };
+  preparedHtml.set(html, entry);
+  if (preparedHtml.size > PREPARED_HTML_LIMIT) preparedHtml.delete(preparedHtml.keys().next().value as string);
+  return entry;
+}
+
 export function renderInlineHtml(opts: InlineHtmlRenderOptions): ReactNode {
   const {
     html,
@@ -177,10 +223,8 @@ export function renderInlineHtml(opts: InlineHtmlRenderOptions): ReactNode {
   // HTML, it'll render via the orphan-followups loop at the bottom of this
   // function — visible but at the end of the parent rather than at a guessed
   // text-offset that would drift after parent edits.
-  const container = document.createElement('div');
-  container.innerHTML = sanitizeRichHtml(html);
-  // keep each [+] on the line of the word before it (see lib/threadMarkerGlue.ts)
-  glueThreadMarkers(container, '.blip-thread-marker');
+  const prepared = prepareInlineHtml(html);
+  const container = prepared.container;
 
   // Track which markers are expanded and need a child placed after their block parent.
   // We walk the DOM and emit React nodes. When a block parent (li/p) finishes, if any
@@ -197,10 +241,10 @@ export function renderInlineHtml(opts: InlineHtmlRenderOptions): ReactNode {
   // element that contains a known child marker is keyed by that marker's id
   // and its nesting depth; sibling subtrees never share a first marker.
   const markerPathKey = (el: Element, tag: string, depth: number): string | null => {
-    const markers = el.querySelectorAll('.blip-thread-marker[data-blip-thread]');
-    for (const marker of Array.from(markers)) {
-      const id = marker.getAttribute('data-blip-thread') || '';
-      if (id && knownIds.has(id)) return `${tag}@${depth}#${id}`;
+    const ids = prepared.subtreeMarkers.get(el);
+    if (!ids) return null;
+    for (const id of ids) {
+      if (knownIds.has(id)) return `${tag}@${depth}#${id}`;
     }
     return null;
   };
@@ -209,22 +253,15 @@ export function renderInlineHtml(opts: InlineHtmlRenderOptions): ReactNode {
 
   const mountedMarkersInside = (el: Element): string[] => {
     const ids: string[] = [];
-    el.querySelectorAll('.blip-thread-marker[data-blip-thread]').forEach(marker => {
-      const id = marker.getAttribute('data-blip-thread') || '';
-      if (!id || !knownIds.has(id)) return;
-      // Anchor to the marker's CLOSEST block owner: its nearest <li>, or its
-      // nearest <p> when it is in no list item. querySelectorAll also returns
-      // markers in nested sub-items, and the outer <li> is walked first, so
-      // without this check a [+] on a sub-bullet opened its child at the end
-      // of the whole outer item (below every sibling sub-bullet) instead of
-      // directly under its own bullet.
-      const owner = marker.closest('li') || marker.closest('p');
-      if (owner !== el) return;
+    const owned = prepared.ownedMarkers.get(el);
+    if (!owned) return ids;
+    for (const id of owned) {
+      if (!knownIds.has(id)) continue;
       // Mount if currently expanded OR previously expanded (preserve subtree on fold).
-      if (!mountedSet.has(id)) return;
-      if (childrenAlreadyPlaced.has(id)) return;
+      if (!mountedSet.has(id)) continue;
+      if (childrenAlreadyPlaced.has(id)) continue;
       ids.push(id);
-    });
+    }
     return ids;
   };
 

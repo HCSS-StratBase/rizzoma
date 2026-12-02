@@ -398,6 +398,34 @@ router.get('/:id/unread', noStore, async (req, res) => {
   }
 });
 
+// GET /api/waves/:id/inline-comments-visibility — the signed-in user's saved inline-comment visibility for the blips of
+// this wave, in ONE request. Every blip used to ask for its own (one request per blip that Next or a click opened); a
+// blip without an entry shows its inline comments (the default), so only the saved ones are listed.
+// noStore: per-user preference.
+router.get('/:id/inline-comments-visibility', noStore, async (req, res) => {
+  // @ts-ignore
+  const userId = req.session?.userId as string | undefined;
+  if (!userId) { res.status(401).json({ error: 'unauthenticated', requestId: (req as any)?.id }); return; }
+  const id = req.params['id'] as string;
+  try {
+    const access = await requireWaveAccess(req, res, id, 'read');
+    if (!access) return;
+    const owner = `inline-comments-visible:${userId}:`;
+    const prefix = `${owner}${id}:`;
+    const r = await find<{ _id: string; isVisible?: unknown }>(
+      { _id: { $gte: prefix, $lt: `${prefix}\ufff0` } },
+      { limit: 10000, fields: ['_id', 'isVisible'] },
+    );
+    const prefs: Record<string, boolean> = {};
+    for (const d of r.docs || []) {
+      if (typeof d.isVisible === 'boolean') prefs[d._id.slice(owner.length)] = d.isVisible;
+    }
+    res.json({ prefs });
+  } catch (e: any) {
+    res.status(500).json({ error: e?.message || 'inline_comments_visibility_error', requestId: (req as any)?.id });
+  }
+});
+
 // GET /api/waves/:id/next?after=blipId — next unread blip id
 // noStore: per-user dynamic (next unread is per-user)
 router.get('/:id/next', noStore, async (req, res) => {

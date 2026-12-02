@@ -33,6 +33,10 @@ function getUnreadBarHeight(unreadCount: number, totalCount: number): number {
   return Math.log(unreadCount + 1) * 100 / Math.log(totalCount + 1);
 }
 
+// One formatter per shape: making an Intl formatter per call is slow and the list formats every row on every render.
+const LIST_TIME_FMT = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+const LIST_DAY_FMT = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
+
 // Format date: show time if today, otherwise show date
 export function formatSmartDate(timestamp: number): string {
   const date = new Date(timestamp);
@@ -41,18 +45,10 @@ export function formatSmartDate(timestamp: number): string {
 
   if (isToday) {
     // Show time like "5:22 PM"
-    return date.toLocaleTimeString('en-US', {
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true
-    });
-  } else {
-    // Show date like "17 Jan": DAY first, as the original lists it (en-US wrote "Jan 17", SDS 2 Dec 2026)
-    return date.toLocaleDateString('en-GB', {
-      day: 'numeric',
-      month: 'short'
-    });
+    return LIST_TIME_FMT.format(date);
   }
+  // Show date like "17 Jan": DAY first, as the original lists it (en-US wrote "Jan 17", SDS 2 Dec 2026)
+  return LIST_DAY_FMT.format(date);
 }
 
 /** The list snippet is plain text; a `$$ formula $$` in it shows as readable symbols, not as dollar signs and backslashes. */
