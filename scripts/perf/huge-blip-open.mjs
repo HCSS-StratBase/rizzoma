@@ -75,6 +75,23 @@ try {
     await rec(isBig ? 'BIG-BLIP-OPEN' : `open-${id.split(':')[1]}`, { ms: Date.now() - t1 });
     if (report.crashed) break;
   }
+  // a reply stored as a preview: open its "full text" link as a plain-text page in a new tab and time it
+  const link = page.locator(`[data-blip-id="${CHAIN[CHAIN.length - 1]}"] a[href$="/full-text"]`).first();
+  if (await link.count()) {
+    const href = await link.getAttribute('href');
+    const t3 = Date.now();
+    const tab = await ctx.newPage();
+    const resp = await tab.goto(new URL(href, BASE).href, { waitUntil: 'load', timeout: TIMEOUT_MS });
+    const ct = resp?.headers()['content-type'] || '';
+    const size = Number(resp?.headers()['content-length'] || 0);
+    const chars = await tab.evaluate(() => document.body?.innerText?.length ?? 0).catch(() => -1);
+    report.fullText = { href, status: resp?.status(), contentType: ct, contentLength: size, loadMs: Date.now() - t3, charsInPage: chars };
+    console.log(JSON.stringify({ step: 'FULL-TEXT-TAB', ...report.fullText }));
+    await tab.screenshot({ path: path.join(OUT, '03-full-text-tab.png') }).catch(() => {});
+    await tab.close();
+  } else {
+    report.fullText = null;
+  }
   await sleep(3000);
   await rec('after-3s-settle');
   await shot('02-after-open');

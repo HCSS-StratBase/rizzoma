@@ -114,7 +114,7 @@ services:
       COUCHDB_PASSWORD: password
     volumes:
       - couchdb-data:/opt/couchdb/data
-      - ./ops/couchdb/10-rizzoma-limits.ini:/opt/couchdb/etc/local.d/10-rizzoma-limits.ini:ro
+      - ./ops/couchdb/10-rizzoma-limits.ini:/opt/couchdb/etc/local.d/10-rizzoma-limits.ini
     networks:
       - rizzoma-network
 
