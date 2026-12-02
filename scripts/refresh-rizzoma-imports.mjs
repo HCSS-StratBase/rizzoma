@@ -6,7 +6,8 @@
  *
  *   node scripts/refresh-rizzoma-imports.mjs [--dry-run] [--ids id1,id2] [--state-dir /var/lib/rizzoma-refresh]
  *
- * The topic set is fixed: <state-dir>/topics.json (the 100 RuBase topics of the 30 Nov import); nothing is added.
+ * The topic set is <state-dir>/topics.json: the 100 RuBase topics of the 30 Nov import, the Russian-language topic and the topics
+ * imported in batch on 2 Dec 2026 (scripts/import-rizzoma-batch.mjs appends them after their baseline); this script adds nothing.
  * Per topic the logic is src/server/lib/backupRefresh.ts (baseline on first run; MERGE: new and upstream-changed
  * replies arrive unread, edits made here are kept, a blip changed on both sides keeps this app's version and gets
  * the original's version as a marked reply (listed in `conflicts`); refuse on misaligned backups). This file is the orchestrator around it:
@@ -110,7 +111,9 @@ const fileFor = (dir, id, ext) => {
 async function main() {
   const topics = readJson(`${STATE}/topics.json`);
   if (!Array.isArray(topics) || !topics.length) throw new Error(`no topic list at ${STATE}/topics.json`);
-  if (topics.length > 100) throw new Error(`topic list has ${topics.length} entries; the refresh scope is the 100 imported RuBase topics`);
+  // the refresh scope is the imported RuBase topics: the 100 of 30 Nov, the Russian-language topic and the batch of 2 Dec 2026 (the
+  // participants dashboard's default set is 659 topics); a list far beyond that is a mistake, not a scope
+  if (topics.length > 800) throw new Error(`topic list has ${topics.length} entries; the refresh scope is the imported RuBase topics (at most 800)`);
   const want = opt('--ids') ? new Set(opt('--ids').split(',')) : null;
   const todo = topics.filter((t) => !want || want.has(t.id));
 
@@ -130,7 +133,8 @@ async function main() {
       const state = readJson(`${STATE}/topics/${t.id}.json`);
       // JSON-FIRST (2 Dec 2026): a topic whose recorded state says 'json1' is read from the JSON backup alone; --migrate-json
       // moves a topic still recorded from the HTML reading over, once (read markers and local edits kept, nothing turns unread)
-      const jsonFirst = state?.format === 'json1';
+      // a topic imported by scripts/import-rizzoma-batch.mjs has no HTML export entry in the list: its first reading is the JSON
+      const jsonFirst = state?.format === 'json1' || (!state && !t.html);
       const migrate = MIGRATE && !!state && !jsonFirst;
       const useJson = jsonFirst || migrate;
       if (MIGRATE && !state) { st.counts.skipped++; st.skipped.push({ id: t.id, reason: 'no recorded state: nothing to migrate' }); continue; }
