@@ -1,7 +1,7 @@
 import { fetchTopicRoster, type RosterPerson } from '../../lib/topicRoster';
 import { getPendingCollaborationCount } from '../../lib/collaborationPending';
 import { isInlineAnchored } from './inlineAnchoring';
-import { useState, useMemo, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
+import { memo, useState, useMemo, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { shouldMarkReadOnRender } from '../../lib/readRule';
 import { beginChildTypeahead, cancelChildTypeahead, flushChildTypeahead, markHandoff } from '../../lib/inlineChildTypeahead';
@@ -336,7 +336,7 @@ export const ensureBulletedBody = (html: string): string => {
   return html;
 };
 
-export function RizzomaBlip({
+function RizzomaBlipInner({
   blip,
   isRoot = false,
   depth = 0,
@@ -3322,3 +3322,31 @@ export function RizzomaBlip({
     </div>
   );
 }
+
+/**
+ * A blip does not render again when its parent does but nothing it shows has changed. Every state change in the topic (the
+ * unread list after each press of Next, the active blip, a folded thread) used to render every open blip again, and each of
+ * them walked its HTML again: 11 commits per press. The `blip` prop is compared field by field (a parent that builds
+ * `{ ...child, isCollapsed: false }` for each render still passes equal data); every other prop is compared by identity (the
+ * handlers come from useCallback). The blip's own state and the events it listens for still render it as before.
+ */
+function sameBlipData(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  const ka = Object.keys(a as object);
+  if (ka.length !== Object.keys(b as object).length) return false;
+  for (const k of ka) {
+    if (!Object.is((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) return false;
+  }
+  return true;
+}
+export function blipPropsEqual(prev: RizzomaBlipProps, next: RizzomaBlipProps): boolean {
+  const ka = Object.keys(prev) as Array<keyof RizzomaBlipProps>;
+  if (ka.length !== Object.keys(next).length) return false;
+  for (const k of ka) {
+    if (k === 'blip') { if (!sameBlipData(prev.blip, next.blip)) return false; }
+    else if (!Object.is(prev[k], next[k])) return false;
+  }
+  return true;
+}
+export const RizzomaBlip = memo(RizzomaBlipInner, blipPropsEqual);

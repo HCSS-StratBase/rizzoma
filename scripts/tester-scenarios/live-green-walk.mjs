@@ -12,23 +12,32 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 
-const BASE = (process.env.LIVE_BASE || 'https://138-201-62-161.nip.io').replace(/\/$/, '');
+// GREEN_WALK_SUITE=1: run inside the release suites against the isolated test server (RIZZOMA_BASE_URL, the seeded accounts
+// RIZZOMA_E2E_USER_A / _B, headless). Otherwise it is the live check with the two Fractal test accounts.
+const SUITE = process.env.GREEN_WALK_SUITE === '1';
+const BASE = (SUITE ? (process.env.RIZZOMA_BASE_URL || 'http://127.0.0.1:8198') : (process.env.LIVE_BASE || 'https://138-201-62-161.nip.io')).replace(/\/$/, '');
 const RUN = process.env.LIVE_RUN || Date.now().toString(36);
 const OUT = process.env.LIVE_OUT || `/home/stephan/ledger-evidence/live-green-walk-${RUN}`;
 fs.mkdirSync(OUT, { recursive: true });
-if (!process.env.GDRIVE_ROOT) { console.log('GDRIVE_ROOT is not set'); process.exit(2); }
+if (!SUITE && !process.env.GDRIVE_ROOT) { console.log('GDRIVE_ROOT is not set'); process.exit(2); }
 const env = {};
-for (const line of fs.readFileSync(path.join(process.env.GDRIVE_ROOT, 'SYSTEM_CREDENTIALS.env'), 'utf8').split('\n')) {
-  const m = /^(RIZZOMA_MODERN_FRACTAL[12]_(?:USER|PASSWORD))=(.*)$/.exec(line.replace(/\r$/, ''));
-  if (m) env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+if (!SUITE) {
+  for (const line of fs.readFileSync(path.join(process.env.GDRIVE_ROOT, 'SYSTEM_CREDENTIALS.env'), 'utf8').split('\n')) {
+    const m = /^(RIZZOMA_MODERN_FRACTAL[12]_(?:USER|PASSWORD))=(.*)$/.exec(line.replace(/\r$/, ''));
+    if (m) env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+  }
 }
-const T1 = { email: env.RIZZOMA_MODERN_FRACTAL1_USER, pw: env.RIZZOMA_MODERN_FRACTAL1_PASSWORD, name: 't1' };
-const T2 = { email: env.RIZZOMA_MODERN_FRACTAL2_USER, pw: env.RIZZOMA_MODERN_FRACTAL2_PASSWORD, name: 't2' };
+const T1 = SUITE
+  ? { email: process.env.RIZZOMA_E2E_USER_A, pw: process.env.RIZZOMA_E2E_PASSWORD, name: 't1' }
+  : { email: env.RIZZOMA_MODERN_FRACTAL1_USER, pw: env.RIZZOMA_MODERN_FRACTAL1_PASSWORD, name: 't1' };
+const T2 = SUITE
+  ? { email: process.env.RIZZOMA_E2E_USER_B, pw: process.env.RIZZOMA_E2E_PASSWORD, name: 't2' }
+  : { email: env.RIZZOMA_MODERN_FRACTAL2_USER, pw: env.RIZZOMA_MODERN_FRACTAL2_PASSWORD, name: 't2' };
 if (!T1.email || !T2.email) { console.log('credentials missing'); process.exit(2); }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 const check = (ok, label, detail = '') => { results.push({ ok, label, detail }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? ` | ${String(detail).slice(0, 260)}` : ''}`); };
-const browser = await chromium.launch({ headless: false, slowMo: 40 });
+const browser = await chromium.launch({ headless: SUITE, slowMo: SUITE ? 0 : 40 });
 
 async function person(p) {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 } });

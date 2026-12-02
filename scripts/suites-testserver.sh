@@ -150,6 +150,10 @@ run() {
 run test:collab npm run test:collab
 run test:follow-green npm run test:follow-green
 run test:toolbar-inline npm run test:toolbar-inline
+# Next (follow the green) speed budgets: a press must not wait out timeouts, reload the topic or ask for a preference per blip.
+# Count budgets (API requests and React commits per press) do not depend on how busy the machine is; the wall-clock budgets
+# are generous on purpose (shared VPS) and catch the 2 s-timeout class of regression (a first press on a deep topic took 6 s).
+run test:next-speed env GREEN_WALK_SUITE=1 LIVE_OUT="$OUT/next-speed" NEXT_BUDGET_MS="${NEXT_BUDGET_MS:-2500}" NEXT_DEEP_FIRST_BUDGET_MS="${NEXT_DEEP_FIRST_BUDGET_MS:-4000}" node scripts/tester-scenarios/live-green-walk.mjs
 run visual:sweep npm run visual:sweep
 run visual:coverage npm run visual:coverage
 run handbuild_acceptance node scripts/handbuild_acceptance.mjs
@@ -184,7 +188,7 @@ if ! python3 - "$OUT/receipt.json" "$SHA" "$LIVE" "$CLIENT_CHANGED" "$OUT" "$RES
 import json, sys, datetime, os
 path, sha, live, changed, out, res_json, fails = sys.argv[1:8]
 res = json.loads(res_json)
-required = ["test:collab", "test:follow-green", "test:toolbar-inline", "visual:sweep",
+required = ["test:collab", "test:follow-green", "test:toolbar-inline", "test:next-speed", "visual:sweep",
             "visual:coverage", "parity:comparisons", "parity:gate", "handbuild_acceptance"]
 missing = [k for k in required if k not in res]
 if missing:
