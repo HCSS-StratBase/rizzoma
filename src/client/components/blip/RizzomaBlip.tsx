@@ -86,6 +86,8 @@ export interface BlipData {
   updatedAt: number;
   yjsGeneration?: number;
   isRead: boolean;
+  /** True when this blip is read but something beneath it, however deep, is unread (drives the green [+] while folded). */
+  hasUnreadBeneath?: boolean;
   deletedAt?: number;
   deleted?: boolean;
   isFoldedByDefault?: boolean;
@@ -1171,9 +1173,9 @@ export function RizzomaBlip({
     };
   }, [blip.id, blip.permissions.canComment, canMutateEditorNow, toast]);
 
-  const hasUnreadChildren = blip.childBlips?.some(child => !child.isRead) ?? false;
+  const hasUnreadChildren = blip.childBlips?.some(child => !child.isRead || child.hasUnreadBeneath) ?? false;
   const childCount = blip.childBlips?.length ?? 0;
-  const hasUnread = !blip.isRead || hasUnreadChildren;
+  const hasUnread = !blip.isRead || !!blip.hasUnreadBeneath || hasUnreadChildren;
   const unreadMarkerActive = hasUnread;
   const isChildInline = (child: BlipData) => isInlineAnchored(child, blip.content);
   const inlineChildren = (blip.childBlips || []).filter(isChildInline);
@@ -3048,7 +3050,7 @@ export function RizzomaBlip({
             ) : (
               listChildren.map((childBlip) => {
                 const childExpanded = expandedBlips?.has(childBlip.id);
-                const childHasUnread = !childBlip.isRead || (childBlip.childBlips?.some((grandchild) => !grandchild.isRead) ?? false);
+                const childHasUnread = !childBlip.isRead || !!childBlip.hasUnreadBeneath || (childBlip.childBlips?.some((grandchild) => !grandchild.isRead || grandchild.hasUnreadBeneath) ?? false);
                 // Extract label from content - strip HTML tags and get first line
                 const text = childBlip.content
                   ? childBlip.content.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()

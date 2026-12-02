@@ -2,6 +2,7 @@ type InlineMarkerSource = {
   id: string;
   anchorPosition?: number | null;
   isRead?: boolean;
+  hasUnreadBeneath?: boolean;
 };
 
 const hasMarkerFor = (container: HTMLElement, blipId: string): boolean =>
@@ -93,7 +94,7 @@ export function injectInlineMarkers(html: string, inlineChildren: InlineMarkerSo
   // 2026-04-14 smoke test (task #39).
   const unreadById = new Map<string, boolean>();
   inlineChildren.forEach((c) => {
-    unreadById.set(c.id, c.isRead === false);
+    unreadById.set(c.id, c.isRead === false || c.hasUnreadBeneath === true);
   });
 
   // Update pre-existing markers in the HTML (from original Rizzoma content)

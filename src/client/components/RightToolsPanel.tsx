@@ -2,6 +2,8 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import './RightToolsPanel.css';
 import type { WaveUnreadState } from '../hooks/useWaveUnread';
 import { emitWaveUnread } from '../lib/socket';
+import { api } from '../lib/api';
+import { ancestorChain, nextCandidates } from '../lib/followGreenPath';
 import { logoutCurrentSession } from '../lib/logout';
 import { GadgetPalette, type GadgetType } from './GadgetPalette';
 import { ShellAuthControls } from './ShellAuthControls';
@@ -226,58 +228,96 @@ function RightToolsPanelContent({
       return val.replace(/["\\]/g, '\\$&');
     };
 
-    // Collapse the previously expanded blip before jumping to next
-    if (lastExpandedRef.current) {
+    // Where Next starts. Original Rizzoma walks the topic depth-first from the active blip (the cursor), then on to
+    // later siblings, and restarts from the top only when nothing lies after it. The server lists the unread blips in
+    // that document order, so the first unread blip after the cursor is the target.
+    const activeEl = document.querySelector('.blip-container.active[data-blip-id]');
+    const cursor = activeEl?.getAttribute('data-blip-id') || lastExpandedRef.current?.blipId || null;
+    let serverNext: string | null = null;
+    if (cursor && unreadState?.waveId) {
+      try {
+        const resp = await api(`/api/waves/${encodeURIComponent(unreadState.waveId)}/next?after=${encodeURIComponent(cursor)}`);
+        const next = resp.ok ? (resp.data as { next?: string | null } | null)?.next : null;
+        serverNext = typeof next === 'string' ? next : null;
+      } catch { serverNext = null; }
+    }
+    const parentOf = unreadState?.parentOf ?? {};
+
+    const isVisible = (el: Element): boolean =>
+      el.getClientRects().length > 0 || (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent));
+    // A blip is shown when its own container is on screen; the wrapper of a collapsed list child only carries the id.
+    const shownEl = (id: string): HTMLElement | null => {
+      const all = Array.from(document.querySelectorAll(`[data-blip-id="${cssEscape(id)}"]`)) as HTMLElement[];
+      return all.find((el) => !el.classList.contains('child-blip-wrapper') && isVisible(el)) || null;
+    };
+    const waitShown = (id: string) => new Promise<HTMLElement | null>((resolve) => {
+      let attempts = 0;
+      const check = () => {
+        attempts++;
+        const el = shownEl(id);
+        if (el) resolve(el);
+        else if (attempts > 40) resolve(null);
+        else requestAnimationFrame(check);
+      };
+      requestAnimationFrame(check);
+    });
+    // Opens one folded blip whose parent is already shown: through its [+] marker (inline) or its collapsed row (list).
+    const openOne = async (id: string): Promise<{ el: HTMLElement; inline: boolean } | null> => {
+      const done = shownEl(id);
+      if (done) return { el: done, inline: false };
+      const markers = Array.from(document.querySelectorAll(`[data-blip-thread="${cssEscape(id)}"]`)) as HTMLElement[];
+      const marker = markers.find(isVisible) || markers[0] || null;
+      if (marker) {
+        marker.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        window.dispatchEvent(new CustomEvent('rizzoma:toggle-inline-blip', { detail: { threadId: id } }));
+        const el = await waitShown(id);
+        return el ? { el, inline: true } : null;
+      }
+      const row = document.querySelector(`[data-blip-id="${cssEscape(id)}"] .blip-collapsed-row`) as HTMLElement | null;
+      if (row) {
+        row.click();
+        const el = await waitShown(id);
+        return el ? { el, inline: false } : null;
+      }
+      return null;
+    };
+    // Shows the target, opening every folded blip above it from the top down, however deep it lies.
+    const locateUnreadTarget = async (): Promise<{
+      nextUnreadId: string | null;
+      target: HTMLElement | null;
+      wasInline: boolean;
+      chain: string[];
+    }> => {
+      const candidates = nextCandidates(unreadState?.unreadIds || [], serverNext);
+      for (const candidate of candidates.slice(0, 5)) {
+        const chain = ancestorChain(parentOf, candidate);
+        let ok = true;
+        for (const ancestor of chain) {
+          if (shownEl(ancestor)) continue;
+          if (!(await openOne(ancestor))) { ok = false; break; }
+        }
+        if (!ok) continue;
+        const opened = await openOne(candidate);
+        if (opened) return { nextUnreadId: candidate, target: opened.el, wasInline: opened.inline, chain };
+      }
+      return { nextUnreadId: null, target: null, wasInline: false, chain: [] };
+    };
+
+    // Collapse the previously expanded blip before jumping to the next, unless the next one lies inside it.
+    const collapsePrevious = (keepOpen: string[]) => {
       const prev = lastExpandedRef.current;
+      if (!prev || keepOpen.includes(prev.blipId)) return;
       window.dispatchEvent(new CustomEvent('rizzoma:deactivate-blip', { detail: { blipId: prev.blipId } }));
       if (prev.isInline) {
         window.dispatchEvent(new CustomEvent('rizzoma:collapse-inline-blip', { detail: { threadId: prev.blipId } }));
       } else {
         window.dispatchEvent(new CustomEvent('rizzoma:collapse-blip', { detail: { blipId: prev.blipId } }));
       }
-    }
-
-    // Walk unreadIds in order until we find one that's either already
-    // rendered or findable by expanding its anchor marker. Remote create
-    // events can update unread state before RizzomaTopicDetail has loaded the
-    // corresponding blip into the DOM, so a miss gets one awaited topic
-    // reload and a second lookup before we report it as unreachable.
-    const locateUnreadTarget = async (): Promise<{
-      nextUnreadId: string | null;
-      target: HTMLElement | null;
-      wasInline: boolean;
-    }> => {
-      for (const candidate of unreadState?.unreadIds || []) {
-        const rendered = document.querySelector(
-          `[data-blip-id="${cssEscape(candidate)}"]`
-        ) as HTMLElement | null;
-        if (rendered) return { nextUnreadId: candidate, target: rendered, wasInline: false };
-
-        const marker = document.querySelector(
-          `[data-blip-thread="${cssEscape(candidate)}"]`
-        ) as HTMLElement | null;
-        if (!marker) continue;
-        marker.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        window.dispatchEvent(new CustomEvent('rizzoma:toggle-inline-blip', {
-          detail: { threadId: candidate },
-        }));
-        const target = await new Promise<HTMLElement | null>((resolve) => {
-          let attempts = 0;
-          const check = () => {
-            attempts++;
-            const el = document.querySelector(
-              `[data-blip-id="${cssEscape(candidate)}"]`
-            ) as HTMLElement | null;
-            if (el) resolve(el);
-            else if (attempts > 30) resolve(null);
-            else requestAnimationFrame(check);
-          };
-          requestAnimationFrame(check);
-        });
-        if (target) return { nextUnreadId: candidate, target, wasInline: true };
-      }
-      return { nextUnreadId: null, target: null, wasInline: false };
     };
+
+    // Peek at the target's chain first so the previous blip is only folded when the target is not inside it.
+    const firstCandidate = nextCandidates(unreadState?.unreadIds || [], serverNext)[0];
+    collapsePrevious(firstCandidate ? ancestorChain(parentOf, firstCandidate) : []);
 
     let { nextUnreadId, target, wasInline } = await locateUnreadTarget();
     if (!target || !nextUnreadId) {
@@ -292,9 +332,7 @@ function RightToolsPanelContent({
     }
 
     if (!target || !nextUnreadId) {
-      // Surface a toast so the user knows FtG tried but couldn't
-      // reach any unread blip (e.g. all are inside collapsed ancestor
-      // chains we can't auto-expand yet).
+      // Surface a toast so the user knows FtG tried but couldn't reach any unread blip.
       window.dispatchEvent(new CustomEvent('toast', {
         detail: { message: 'No reachable unread blip — try scrolling or refresh', type: 'info' },
       }));

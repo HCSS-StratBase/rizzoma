@@ -16,6 +16,8 @@ function debounce<T extends (...args: any[]) => any>(fn: T, delay: number): T & 
 
 type Snapshot = {
   unreadIds: string[];
+  /** child id -> parent id for every unread blip and its ancestors (from /unread). */
+  parentOf: Record<string, string>;
   total: number;
   readCount: number;
   loading: boolean;
@@ -25,6 +27,7 @@ type Snapshot = {
 
 const INITIAL_STATE: Snapshot = {
   unreadIds: [],
+  parentOf: {},
   total: 0,
   readCount: 0,
   loading: false,
@@ -58,6 +61,10 @@ export type WaveUnreadState = {
   waveId: string | null;
   unreadIds: string[];
   unreadSet: Set<string>;
+  /** Unread blips plus every ancestor of one: a folded blip is green while anything beneath it is unread. */
+  greenSet: Set<string>;
+  /** child id -> parent id for the unread blips and their ancestors. */
+  parentOf: Record<string, string>;
   total: number;
   readCount: number;
   loading: boolean;
@@ -125,8 +132,13 @@ export function useWaveUnread(waveId: string | null): WaveUnreadState {
       const data = resp.data as any;
       const unreadIds = Array.isArray(data?.unread) ? (data.unread as any[]).map((id) => String(id)) : [];
       dbg('refresh:success', { waveId, unreadCount: unreadIds.length, total: data?.total, read: data?.read });
+      const parentOf: Record<string, string> = {};
+      if (data?.parentOf && typeof data.parentOf === 'object') {
+        for (const [child, parent] of Object.entries(data.parentOf as Record<string, unknown>)) parentOf[String(child)] = String(parent);
+      }
       setState((prev) => ({
         unreadIds,
+        parentOf,
         total: Number(data?.total || 0),
         readCount: Number(data?.read || 0),
         loading: false,
@@ -288,6 +300,19 @@ export function useWaveUnread(waveId: string | null): WaveUnreadState {
   }, [waveId, refresh]);
 
   const unreadSet = useMemo(() => new Set(state.unreadIds), [state.unreadIds]);
+  const greenSet = useMemo(() => {
+    const green = new Set(state.unreadIds);
+    for (const id of state.unreadIds) {
+      let parent = state.parentOf[id];
+      let guard = 0;
+      while (parent && !green.has(parent) && guard < 10000) {
+        green.add(parent);
+        parent = state.parentOf[parent];
+        guard += 1;
+      }
+    }
+    return green;
+  }, [state.unreadIds, state.parentOf]);
 
   const forceClear = useCallback(() => {
     setState((prev) => ({
@@ -305,6 +330,8 @@ export function useWaveUnread(waveId: string | null): WaveUnreadState {
     waveId,
     unreadIds: state.unreadIds,
     unreadSet,
+    greenSet,
+    parentOf: state.parentOf,
     total: state.total,
     readCount: state.readCount,
     loading: state.loading,

@@ -833,15 +833,18 @@ function RizzomaTopicDetailState({
   useEffect(() => {
     if (!unreadState?.unreadSet || blips.length === 0) return;
     const unreadSet = unreadState.unreadSet;
+    const greenSet = unreadState.greenSet ?? unreadSet;
     let changed = false;
 
     const updateBlip = (blip: BlipData): BlipData => {
       const nextRead = !unreadSet.has(blip.id);
+      // Green while folded when this blip is read but anything beneath it, however deep, is unread.
+      const nextBeneath = nextRead && greenSet.has(blip.id);
       const nextChildren = blip.childBlips?.map(updateBlip) ?? [];
       const childChanged = nextChildren.some((child, idx) => child !== blip.childBlips?.[idx]);
-      if (blip.isRead !== nextRead || childChanged) {
+      if (blip.isRead !== nextRead || !!blip.hasUnreadBeneath !== nextBeneath || childChanged) {
         changed = true;
-        return { ...blip, isRead: nextRead, childBlips: nextChildren };
+        return { ...blip, isRead: nextRead, hasUnreadBeneath: nextBeneath, childBlips: nextChildren };
       }
       return blip;
     };
@@ -1540,7 +1543,7 @@ function RizzomaTopicDetailState({
   // BLB: Update inline marker unread state
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const unreadSet = unreadStateRef.current?.unreadSet ?? new Set<string>();
+    const unreadSet = unreadStateRef.current?.greenSet ?? unreadStateRef.current?.unreadSet ?? new Set<string>();
     const updateMarkers = () => {
       const markers = Array.from(document.querySelectorAll<HTMLElement>('.blip-thread-marker'));
       markers.forEach((marker) => {
