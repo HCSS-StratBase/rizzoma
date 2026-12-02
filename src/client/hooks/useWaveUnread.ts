@@ -18,6 +18,8 @@ type Snapshot = {
   unreadIds: string[];
   /** child id -> parent id for every unread blip and its ancestors (from /unread). */
   parentOf: Record<string, string>;
+  /** unread id -> position in document order (from /unread). */
+  positionOf: Record<string, number>;
   total: number;
   readCount: number;
   loading: boolean;
@@ -28,6 +30,7 @@ type Snapshot = {
 const INITIAL_STATE: Snapshot = {
   unreadIds: [],
   parentOf: {},
+  positionOf: {},
   total: 0,
   readCount: 0,
   loading: false,
@@ -65,6 +68,8 @@ export type WaveUnreadState = {
   greenSet: Set<string>;
   /** child id -> parent id for the unread blips and their ancestors. */
   parentOf: Record<string, string>;
+  /** unread id -> position in document order. */
+  positionOf: Record<string, number>;
   total: number;
   readCount: number;
   loading: boolean;
@@ -136,9 +141,14 @@ export function useWaveUnread(waveId: string | null): WaveUnreadState {
       if (data?.parentOf && typeof data.parentOf === 'object') {
         for (const [child, parent] of Object.entries(data.parentOf as Record<string, unknown>)) parentOf[String(child)] = String(parent);
       }
+      const positionOf: Record<string, number> = {};
+      if (Array.isArray(data?.positions)) {
+        (data.positions as unknown[]).forEach((pos, i) => { if (unreadIds[i] !== undefined && Number.isFinite(Number(pos))) positionOf[unreadIds[i]!] = Number(pos); });
+      }
       setState((prev) => ({
         unreadIds,
         parentOf,
+        positionOf,
         total: Number(data?.total || 0),
         readCount: Number(data?.read || 0),
         loading: false,
@@ -332,6 +342,7 @@ export function useWaveUnread(waveId: string | null): WaveUnreadState {
     unreadSet,
     greenSet,
     parentOf: state.parentOf,
+    positionOf: state.positionOf,
     total: state.total,
     readCount: state.readCount,
     loading: state.loading,

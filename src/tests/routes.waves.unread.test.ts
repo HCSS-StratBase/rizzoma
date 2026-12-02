@@ -179,6 +179,7 @@ describe('routes: /api/waves unread/next', () => {
     expect(body.total).toBe(3);
     expect(body.read).toBe(0);
     expect(body.parentOf).toEqual({ b1a: 'b1' });
+    expect(body.positions).toEqual([0, 1, 2]);
     expect(selfFetchPaths).toEqual([]);
   });
 
