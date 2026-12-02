@@ -213,3 +213,8 @@ a.search-result-item.search-hit {
 body.search-help-open .mobile-shell-auth-dock {
   display: none !important;
 }
+
+/* The switch sits under the search box all the time (not only once results are showing). */
+.search-mode-bar { padding: 6px 2px 2px; }
+.search-mode-bar .search-mode-switch { margin: 0; }
+.search-mode-hint { font-size: 11px; opacity: 0.65; padding-top: 3px; line-height: 1.3; }

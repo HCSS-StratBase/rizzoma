@@ -3,7 +3,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { formatLatexToPlain } from '../lib/renderLatex';
 import './RizzomaTopicsList.css';
-import { SearchHelp, SearchResults } from './SearchResults';
+import { SearchHelp, SearchModeBar, SearchResults } from './SearchResults';
 
 interface Topic {
   id: string;
@@ -154,12 +154,20 @@ export function RizzomaTopicsList({ onTopicSelect, selectedTopicId, isAuthed }: 
     // mark-read calls (e.g. FtG Next clicked 5× in a row) collapses
     // into a single /api/topics fetch instead of 5.
     let refreshTimer: number | null = null;
-    const handleRefresh = () => {
+    const handleRefresh = (event?: Event) => {
+      const detail = (event as CustomEvent<{ reason?: string; waveId?: string; delta?: number }> | undefined)?.detail;
+      let wait = 250;
+      if (detail?.reason === 'read' && detail.waveId) {
+        // A read mark only lowers one topic's count: update that row at once and refetch the list once the pressing stops.
+        const waveId = detail.waveId; const delta = Number(detail.delta) || -1;
+        setTopics((prev) => prev.map((t) => (t.id === waveId ? { ...t, unreadCount: Math.max(0, (t.unreadCount || 0) + delta) } : t)));
+        wait = 4000;
+      }
       if (refreshTimer !== null) window.clearTimeout(refreshTimer);
       refreshTimer = window.setTimeout(() => {
         refreshTimer = null;
         void loadTopics(false);
-      }, 250);
+      }, wait);
     };
     window.addEventListener('rizzoma:refresh-topics', handleRefresh);
     return () => {
@@ -278,6 +286,7 @@ export function RizzomaTopicsList({ onTopicSelect, selectedTopicId, isAuthed }: 
             data-testid="search-help-toggle" onClick={() => setShowSearchHelp((v) => !v)}>?</button>
           <div className="search-icon" onClick={() => setSearchTerm(searchInput.trim())} />
         </div>
+        <SearchModeBar />
         {showSearchHelp ? <SearchHelp onClose={() => setShowSearchHelp(false)} /> : null}
         <select
           className="topics-filter"
@@ -300,7 +309,7 @@ export function RizzomaTopicsList({ onTopicSelect, selectedTopicId, isAuthed }: 
           rizzoma-core-features/rizzoma-blips-nested.png. */}
       <div className="topics-container" ref={scrollContainerRef}>
         {searchTerm ? (
-          <SearchResults query={searchTerm} isAuthed={isAuthed} />
+          <SearchResults query={searchTerm} isAuthed={isAuthed} showSwitch={false} />
         ) : loading ? (
           <div className="loading">Loading...</div>
         ) : topics.length === 0 ? (

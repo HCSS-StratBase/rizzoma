@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import './RightToolsPanel.css';
 import type { WaveUnreadState } from '../hooks/useWaveUnread';
 import { emitWaveUnread } from '../lib/socket';
+import { BUILD_SHA, shortSha } from '../lib/buildInfo';
 import { api } from '../lib/api';
 import { ancestorChain, candidatesAfterPosition, nextCandidates } from '../lib/followGreenPath';
 import { logoutCurrentSession } from '../lib/logout';
@@ -224,6 +225,9 @@ function RightToolsPanelContent({
     if (navigatingRef.current) return;
     navigatingRef.current = true;
     setNavigating(true);
+    // Never leave Next greyed out for long, whatever a blip that will not open does: a press that has not finished in 8 s
+    // is let go (the walk below stops waiting for it by itself and shows its toast).
+    const releaseGuard = window.setTimeout(() => { navigatingRef.current = false; setNavigating(false); }, 8000);
 
     const cssEscape = (val: string) => {
       if (typeof CSS !== 'undefined' && CSS.escape) return CSS.escape(val);
@@ -264,7 +268,7 @@ function RightToolsPanelContent({
         attempts++;
         const el = shownEl(id);
         if (el) resolve(el);
-        else if (attempts > 120) resolve(null);
+        else if (attempts > 90) resolve(null);
         else requestAnimationFrame(check);
       };
       requestAnimationFrame(check);
@@ -278,7 +282,7 @@ function RightToolsPanelContent({
       const marker = markers.find(isVisible) || markers[0] || null;
       if (marker) {
         triedToOpen = true;
-        marker.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        marker.scrollIntoView({ behavior: 'auto', block: 'center' });
         window.dispatchEvent(new CustomEvent('rizzoma:toggle-inline-blip', { detail: { threadId: id } }));
         const el = await waitShown(id);
         return el ? { el, inline: true } : null;
@@ -315,7 +319,8 @@ function RightToolsPanelContent({
         triedToOpen = false;
         let found = await attempt(candidate);
         if (!found && triedToOpen) {
-          await new Promise((r) => setTimeout(r, 600));
+          // Still settling (an editor mounting inside it): two frames, not a fixed sleep, then one more look.
+          await new Promise<void>((resolve) => { requestAnimationFrame(() => requestAnimationFrame(() => resolve())); });
           found = await attempt(candidate);
         }
         if (found) return found;
@@ -356,6 +361,7 @@ function RightToolsPanelContent({
       window.dispatchEvent(new CustomEvent('toast', {
         detail: { message: 'No reachable unread blip — try scrolling or refresh', type: 'info' },
       }));
+      window.clearTimeout(releaseGuard);
       navigatingRef.current = false;
       setNavigating(false);
       return;
@@ -365,8 +371,8 @@ function RightToolsPanelContent({
     lastExpandedRef.current = { blipId: nextUnreadId, isInline: wasInline };
     lastTargetRef.current = { id: nextUnreadId, position: unreadState?.positionOf?.[nextUnreadId] ?? null };
 
-    // Scroll to the blip
-    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    // Scroll to the blip: at once, as the original did (a smooth scroll made every press feel slow)
+    target.scrollIntoView({ behavior: 'auto', block: 'center' });
 
     // Activate the blip (show toolbar) via custom event — avoids triggering
     // handleBlipClick's onBlipRead which would send a duplicate mark-read POST
@@ -374,13 +380,16 @@ function RightToolsPanelContent({
       detail: { blipId: nextUnreadId },
     }));
 
-    // Mark as read
+    // Mark as read. The count and the green markers change at once (optimistic); the server write runs in the
+    // background, so the next press does not wait for a round trip to the VPS or for a refetch of the whole unread list.
     if (unreadState?.markBlipRead) {
-      await unreadState.markBlipRead(nextUnreadId);
-      if (unreadState.refresh) await unreadState.refresh();
-      if (unreadState.waveId) emitWaveUnread(unreadState.waveId);
+      const waveForEmit = unreadState.waveId;
+      void unreadState.markBlipRead(nextUnreadId).then((res) => {
+        if (res.ok && waveForEmit) emitWaveUnread(waveForEmit);
+      });
     }
 
+    window.clearTimeout(releaseGuard);
     navigatingRef.current = false;
     setNavigating(false);
   };
@@ -437,6 +446,8 @@ function RightToolsPanelContent({
               <a href="/settings.html" className="user-profile-item">
                 Settings
               </a>
+              <div className="user-profile-version" data-testid="build-version" title={BUILD_SHA}
+                style={{ padding: '4px 12px', fontSize: 11, opacity: 0.6 }}>Version {shortSha(BUILD_SHA)}</div>
               <button
                 type="button"
                 className="user-profile-item"

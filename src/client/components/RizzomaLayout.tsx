@@ -10,6 +10,7 @@ import { RizzomaTopicDetail } from './RizzomaTopicDetail';
 import { RightToolsPanel } from './RightToolsPanel';
 import { CreateTopicModal } from './CreateTopicModal';
 import { PWAPrompts } from './PWAPrompts';
+import { VersionWatch } from './VersionWatch';
 import { TipsBox } from './TipsBox';
 import './RizzomaLayout.css';
 import { useWaveUnread } from '../hooks/useWaveUnread';
@@ -448,6 +449,7 @@ function RizzomaLayoutState({ isAuthed, user }: RizzomaLayoutProps) {
 
   return (
     <div className={`rizzoma-layout ${mobileLayoutClass}${FEATURES.RIZZOMA_PARITY_RENDER ? ' rizzoma-parity' : ''}${FEATURES.RIZZOMA_NATIVE_RENDER ? ' rizzoma-native' : ''}${isOnline ? '' : ' offline-readonly'}`}>
+      <VersionWatch />
       {!isOnline && (
         <div className="offline-readonly-banner" role="status" aria-live="polite">
           <strong>Offline · read-only</strong>

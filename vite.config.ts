@@ -1,6 +1,14 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
+import { execSync } from 'node:child_process';
+
+// The commit this bundle is built from (the release is a git worktree). The running page shows it and compares it with
+// the server's, so a tab left open across a deploy can tell that it is old.
+function buildSha(): string {
+  if (process.env.RELEASE_SHA) return process.env.RELEASE_SHA.trim();
+  try { return execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return 'dev'; }
+}
 
 export default defineConfig(({ command, mode }) => {
   const featAll = process.env.FEAT_ALL || '1';
@@ -8,6 +16,7 @@ export default defineConfig(({ command, mode }) => {
   return {
     plugins: [react()],
     define: {
+      '__BUILD_SHA__': JSON.stringify(buildSha()),
       // Pass feature flags to the browser bundle. Production builds default to
       // full parity unless explicitly overridden by the deploy environment.
       'import.meta.env.FEAT_ALL': JSON.stringify(featAll),

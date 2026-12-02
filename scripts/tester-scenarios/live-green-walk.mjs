@@ -82,12 +82,23 @@ try {
   const startCount = left.length;
   check(startCount >= expectedOrder.length, 'a non-owner starts with every nested blip unread', `unread=${startCount}`);
   const order = [];
+  const pressMs = [];
   let monotonic = true; let reached = 0;
   for (let i = 0; i < expectedOrder.length + 2; i += 1) {
     const before = await two.unread(tid);
     if (before.length === 0) break;
     const btn = p.locator('button.next-button').first();
-    await btn.click(); await sleep(3200);
+    // Time the press: click until the page has moved to the blip and Next can be pressed again (budget below).
+    const took = await btn.evaluate(async (el) => {
+      const t0 = performance.now(); el.click();
+      await new Promise((r) => requestAnimationFrame(r));
+      const b = () => document.querySelector('button.next-button');
+      for (let n = 0; n < 600 && b() && !b().disabled && n < 3; n += 1) await new Promise((r) => requestAnimationFrame(r));
+      for (let n = 0; n < 600 && b() && b().disabled; n += 1) await new Promise((r) => requestAnimationFrame(r));
+      return Math.round(performance.now() - t0);
+    });
+    pressMs.push(took);
+    await sleep(3200);
     const after = await two.unread(tid);
     const gone = before.filter((x) => !after.includes(x));
     if (gone.length !== 1) monotonic = false;
@@ -99,6 +110,10 @@ try {
   check(order.join() === [...order].sort((a, b) => expectedOrder.indexOf(a) - expectedOrder.indexOf(b)).join() && wanted.length === expectedOrder.length,
     'Next visits A, A1, A1a, B, B1, C in document order, none skipped or repeated', `order=${order.map((x) => label[x] || x.slice(-6)).join(',')}`);
   check(monotonic, 'each press reads exactly one blip (count falls by one per press)', `presses=${reached}`);
+  // Performance budget: Next must not make the person wait (SDS 2 Dec 2026: it was much slower than the original).
+  const budget = Number(process.env.NEXT_BUDGET_MS || 1200);
+  const slow = pressMs.filter((ms) => ms > budget);
+  check(pressMs.length > 0 && slow.length === 0, `every Next press leaves the button usable within ${budget} ms (Next no longer waits for the server write or a topic reload)`, `ms=${pressMs.join(',')}`);
   const done = await two.unread(tid); const nDone = await two.next();
   await two.shot('c-after-walk');
   check(done.length === 0 && !/has-unread/.test(nDone.cls), 'nothing unread and Next grey after the walk', `unread=${done.length} next=${nDone.cls}`);

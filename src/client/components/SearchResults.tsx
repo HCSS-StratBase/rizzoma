@@ -55,8 +55,36 @@ export function readSearchMode(): SearchMode {
   return 'both';
 }
 
+const MODE_EVENT = 'rizzoma:search-mode';
 function saveSearchMode(m: SearchMode): void {
   try { localStorage.setItem(MODE_KEY, m); } catch { /* storage blocked: not remembered */ }
+  try { window.dispatchEvent(new CustomEvent(MODE_EVENT, { detail: { mode: m } })); } catch { /* no window */ }
+}
+
+/** The search mode, shared by the always-visible switch under the search box and the results panel. */
+export function useSearchMode(): [SearchMode, (m: SearchMode) => void] {
+  const [mode, setMode] = useState<SearchMode>(() => readSearchMode());
+  useEffect(() => {
+    const on = (e: Event) => {
+      const m = (e as CustomEvent<{ mode?: SearchMode }>).detail?.mode;
+      if (m === 'words' || m === 'meaning' || m === 'both') setMode(m);
+    };
+    window.addEventListener(MODE_EVENT, on);
+    return () => window.removeEventListener(MODE_EVENT, on);
+  }, []);
+  const change = (m: SearchMode) => { setMode(m); saveSearchMode(m); };
+  return [mode, change];
+}
+
+/** The switch with a one-line hint, shown under the search box whether or not anything has been typed yet. */
+export function SearchModeBar() {
+  const [mode, change] = useSearchMode();
+  return (
+    <div className="search-mode-bar" data-testid="search-mode-bar">
+      <SearchModeSwitch mode={mode} onChange={change} />
+      <div className="search-mode-hint">Search by words, by meaning or both · ? shows examples</div>
+    </div>
+  );
 }
 
 const MODE_LABEL: Record<SearchMode, string> = { words: 'Words', meaning: 'Meaning', both: 'Both' };
@@ -112,12 +140,12 @@ function plural(n: number, one: string, many: string): string {
   return `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 }
 
-export function SearchResults({ query, isAuthed }: { query: string; isAuthed?: boolean }) {
+export function SearchResults({ query, isAuthed, showSwitch = true }: { query: string; isAuthed?: boolean; showSwitch?: boolean }) {
   const [data, setData] = useState<SearchResponse | null>(null);
   const [items, setItems] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [keywordOnly, setKeywordOnly] = useState(false);
-  const [mode, setMode] = useState<SearchMode>(() => readSearchMode());
+  const [mode, setModeShared] = useSearchMode();
   /** Both: word matches are on screen, the fused list is still on its way */
   const [refining, setRefining] = useState(false);
   const seq = useRef(0);
@@ -182,10 +210,11 @@ export function SearchResults({ query, isAuthed }: { query: string; isAuthed?: b
   };
 
   const changeMode = (m: SearchMode) => {
-    setMode(m);
-    saveSearchMode(m);
+    setModeShared(m);
     setKeywordOnly(false);
   };
+  // The switch under the search box changes the mode too: show every result list from its words again.
+  useEffect(() => { setKeywordOnly(false); }, [mode]);
 
   useEffect(() => { setKeywordOnly(false); }, [query]);
   useEffect(() => { void load(0); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [query, keywordOnly, isAuthed, mode]);
@@ -213,7 +242,7 @@ export function SearchResults({ query, isAuthed }: { query: string; isAuthed?: b
 
   return (
     <div className="search-results" data-testid="search-results">
-      <SearchModeSwitch mode={mode} onChange={changeMode} />
+      {showSwitch ? <SearchModeSwitch mode={mode} onChange={changeMode} /> : null}
       <div className="search-summary" data-testid="search-summary">
         {loading && items.length === 0 ? 'Searching…' : summary}
         {refining ? <span className="search-refining" data-testid="search-refining"> · adding blips related by meaning…</span> : null}
