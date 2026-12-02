@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ancestorChain, nextCandidates } from '../client/lib/followGreenPath';
+import { ancestorChain, candidatesAfterPosition, nextCandidates } from '../client/lib/followGreenPath';
 
 describe('Follow-the-green path helpers', () => {
   const parentOf = { c: 'b', b: 'a', a: 'root', z: 'root' };
@@ -21,5 +21,13 @@ describe('Follow-the-green path helpers', () => {
     expect(nextCandidates(ids, null)).toEqual(ids);
     expect(nextCandidates(ids, 'gone')).toEqual(ids);
     expect(nextCandidates([], 'x1')).toEqual([]);
+  });
+
+  it('after a Next target, lists later blips first and wraps the earlier ones last', () => {
+    const ids = ['a', 'b', 'c', 'd'];
+    const pos = { a: 3, b: 7, c: 9, d: 12 };
+    expect(candidatesAfterPosition(ids, pos, 8)).toEqual(['c', 'd', 'a', 'b']);
+    expect(candidatesAfterPosition(ids, pos, 20)).toEqual(['a', 'b', 'c', 'd']);
+    expect(candidatesAfterPosition(ids, undefined, 8)).toEqual(ids);
   });
 });
