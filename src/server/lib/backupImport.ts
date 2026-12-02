@@ -27,6 +27,8 @@ type PNode = any;
 export type ImportedFile = { name: string; originalUrl: string; kind: 'image' | 'file'; status: 'missing-in-backup' | 'stored'; uploadId?: string };
 export type ReplyAuthor = { email: string; name: string; avatar: string };
 export type ParsedReply = {
+  /** The reply's id in the ORIGINAL Rizzoma (only the JSON export carries it). */
+  originalId?: string;
   author: ReplyAuthor;
   tsRaw: string;
   createdAt: number | null;
@@ -350,6 +352,8 @@ export async function importParsedTopic(parsed: ParsedTopic, deps: ImportDeps, o
     report.blips[r]++;
   }
 
+  const originalAvatars: Record<string, string> = {};
+  for (const a of authorsAll) { const id = uid(a); if (a.avatar && /^https:\/\//.test(a.avatar) && !originalAvatars[id]) originalAvatars[id] = a.avatar; }
   const t = await upsert({
     _id: topicId, type: 'topic', title, content: ensureTopicBlbHtml(title, rootHtml),
     authorId: topicAuthorId, createdAt: firstTs, updatedAt: lastTs, yjsGeneration: 0,
@@ -362,7 +366,9 @@ export async function importParsedTopic(parsed: ParsedTopic, deps: ImportDeps, o
       originalAuthorId, originalAuthorName: rootReply?.author.name ?? '', originalAuthorEmail: normEmail(rootReply?.author.email ?? ''),
     } : {}),
     shareLevel: 'private', allowComments: false, allowEdits: false,
-    importedFrom: { source: 'rizzoma.com backup', originalTopicId: parsed.originalTopicId, rootFiles },
+    importedFrom: { source: 'rizzoma.com backup', originalTopicId: parsed.originalTopicId, rootFiles,
+      // each person's picture in the ORIGINAL Rizzoma: the participant list of an imported topic shows these, as the original did
+      ...(Object.keys(originalAvatars).length ? { avatars: originalAvatars } : {}) },
   });
   report.topic = dry ? 'dry-run' : t;
   const roles = new Map<string, { email: string; role: 'owner' | 'editor' | 'commenter' | 'viewer'; at: number }>();

@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * Admin-only, server-side import of ONE topic from the HTML export of the original rizzoma.com
- * (/data/backups/rizzoma-backups/data/backups/<Title>_<id>.html). Needs shell access to the server and the app's
+ * Admin-only, server-side import of ONE topic from the JSON export of the original rizzoma.com
+ * (/data/backups/rizzoma-backups/data/backups-json/<Title>_<id>.json, JSON-FIRST since 2 Dec 2026: exact levels, times, marks) or,
+ * for the one-time cross-check, from its HTML export (.../backups/<Title>_<id>.html). Needs shell access to the server and the app's
  * CouchDB credentials (COUCHDB_URL, COUCHDB_DB) and the app's working directory (so image bytes, if the export held
  * any, land in the same data/uploads folder the app serves). Nothing here is an HTTP endpoint.
  *
- *   node scripts/import-rizzoma-backup.mjs <file.html> [--dry-run] [--id-prefix scratch-] [--title-prefix "ZZ SCRATCH "]
+ *   node scripts/import-rizzoma-backup.mjs <file.json|file.html> [--dry-run] [--id-prefix scratch-] [--title-prefix "ZZ SCRATCH "]
  *                                        [--tz-offset-min 0] [--viewer email[:viewer|commenter|editor]] [--accounts-only] [--mark-read] [--report out.json]
  *     --accounts-only  only people with an account here become participants; no placeholder users are written
  *     --mark-read      imported blips start as read for the participants (the export holds no read state)
@@ -20,6 +21,7 @@ import fs from 'node:fs';
 const dist = new URL('../dist/server/server/', import.meta.url);
 const { find, getDoc, insertDoc, updateDoc, deleteDoc } = await import(new URL('lib/couch.js', dist).href);
 const { parseBackupHtml, importParsedTopic } = await import(new URL('lib/backupImport.js', dist).href);
+const { parseBackupJson } = await import(new URL('lib/backupImportJson.js', dist).href);
 
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(name);
@@ -68,9 +70,11 @@ async function deleteImported(topicId) {
 async function main() {
   const del = opt('--delete');
   if (del) return deleteImported(del);
-  const file = argv.find((a) => a.endsWith('.html'));
-  if (!file) throw new Error('usage: import-rizzoma-backup.mjs <file.html> [options]  |  --delete <topicId>');
-  const parsed = parseBackupHtml(fs.readFileSync(file, 'utf8'), { offsetMinutes: Number(opt('--tz-offset-min') || 0) });
+  const file = argv.find((a) => a.endsWith('.json') || a.endsWith('.html'));
+  if (!file) throw new Error('usage: import-rizzoma-backup.mjs <file.json|file.html> [options]  |  --delete <topicId>');
+  const parsed = file.endsWith('.json')
+    ? parseBackupJson(JSON.parse(fs.readFileSync(file, 'utf8')))
+    : parseBackupHtml(fs.readFileSync(file, 'utf8'), { offsetMinutes: Number(opt('--tz-offset-min') || 0) });
   const extraParticipants = argv.flatMap((a, i) => a === '--viewer' && argv[i + 1]
     ? [(([email, role]) => ({ email, role: role || 'viewer' }))(String(argv[i + 1]).split(':'))] : []);
   // SDS owns every imported topic (1 Dec 2026); the signed-in account is the one with a verified sign-in

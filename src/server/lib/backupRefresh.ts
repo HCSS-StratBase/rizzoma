@@ -43,6 +43,8 @@ export type TopicState = {
   /** canonical text fingerprints at the last run (see canonText); a blip whose text equals this is not a local edit */
   canonFp?: Record<string, string>;
   canonTopicFp?: string;
+  /** 'json1': planned from the JSON backup (2 Dec 2026). Without it the topic is still planned from the HTML backup. */
+  format?: 'json1';
 };
 export type RefreshStatus = 'baseline' | 'refreshed' | 'unchanged' | 'skipped-local-edits' | 'refused';
 export type Conflict = { blipId: string; versionId: string; original: string };
@@ -125,13 +127,21 @@ export async function refreshTopic(args: {
   deps: RefreshDeps; extraParticipants?: Array<{ email: string; role: 'viewer' | 'commenter' | 'editor' }>; now?: number;
   /** Plan and validate only: nothing is written and no state is returned. */
   dry?: boolean;
+  /** One-time move of a topic from the HTML reading to the JSON reading (2 Dec 2026): every blip that was not edited here
+   *  is rewritten in the new form (exact levels, marks, times), its read markers and its place are KEPT, nothing turns
+   *  unread, and the state is recorded as 'json1'. Blips edited here keep their content (only their original time is set). */
+  migrate?: boolean;
+  /** The caller read the JSON backup: the recorded state says so ('json1'). */
+  format?: 'json1';
 }): Promise<RefreshOutcome> {
   const { topicId, parsed, seq, snapshotMtime, state, deps } = args;
   const now = args.now ?? Date.now();
+  const fmt: { format?: 'json1' } = args.migrate || args.format ? { format: 'json1' } : {};
   const out = (status: RefreshStatus, extra: Partial<RefreshOutcome> = {}): RefreshOutcome =>
     ({ topicId, status, newBlips: 0, changedBlips: 0, readMarkersCleared: 0, writes: 0, ...extra });
 
-  if (state && state.snapshotMtime >= snapshotMtime) return out('unchanged', { reason: 'no newer backup', state });
+  if (state && !args.migrate && state.snapshotMtime >= snapshotMtime) return out('unchanged', { reason: 'no newer backup', state });
+  if (args.migrate && !state) return out('refused', { reason: 'migration needs the recorded state of the topic' });
   const al = alignJsonToParsed(parsed, seq);
   if (!al.ok) return out('refused', { reason: al.reason });
 
@@ -207,7 +217,7 @@ export async function refreshTopic(args: {
     const fp: Record<string, string> = {}; for (const [id, b] of byId) fp[id] = blipFingerprint(b);
     return out('baseline', { state: { topicId, snapshotMtime, count: plannedIds.length, map: mapNow, fp, topicFp: topicFingerprint(wave.topic), at: now,
       origFp: Object.fromEntries(plannedIds.map((id) => [id, blipFingerprint(planned.get(id))])), origTopicFp: topicFingerprint(tPlan), keepLocal: [], topicKeepLocal: false,
-      canonFp: Object.fromEntries([...byId].map(([id, b]) => [id, blipCanonFp(b)])), canonTopicFp: topicCanonFp(wave.topic) } });
+      canonFp: Object.fromEntries([...byId].map(([id, b]) => [id, blipCanonFp(b)])), canonTopicFp: topicCanonFp(wave.topic), ...fmt } });
   }
 
   const keep = new Set(state.keepLocal || []);
@@ -240,6 +250,23 @@ export async function refreshTopic(args: {
       if (id in state.fp) { keptLocal++; continue; }          // deleted in this app: never resurrected
       writes.push(p); newIds.push(id); continue;               // new in the original
     }
+    if (args.migrate) {
+      // the original time is the original's: set it everywhere; the content only where nothing was edited here
+      const timeFix = Number(cur.createdAt) !== Number(p.createdAt);
+      if (local.has(id)) {
+        if (timeFix) writes.push({ ...cur, createdAt: p.createdAt, _rev: cur._rev });
+        keptLocal++; continue;
+      }
+      const contentSame = (cur.content ?? '') === (p.content ?? '');
+      const same = contentSame && !timeFix && Number(cur.updatedAt) === Number(p.updatedAt)
+        && (cur.authorAvatar ?? '') === (p.authorAvatar ?? '') && cur.parentId === p.parentId;
+      if (same) continue;
+      const { content, parentId, createdAt, updatedAt, authorId, authorName, authorAvatar, importedFrom, importedFiles } = p;
+      writes.push({ ...cur, content, parentId, createdAt, updatedAt, authorId, authorName, importedFrom,
+        ...(authorAvatar ? { authorAvatar } : {}), ...(importedFiles ? { importedFiles } : {}),
+        _rev: cur._rev, yjsGeneration: contentSame ? (Number(cur.yjsGeneration) || 0) : (Number(cur.yjsGeneration) || 0) + 1 });
+      repaired.push(id); continue;
+    }
     const origChanged = pfp !== (origFp[id] ?? state.fp[id]);
     if (!origChanged) {
       if (local.has(id)) { keptLocal++; continue; }
@@ -269,7 +296,24 @@ export async function refreshTopic(args: {
   let topicKeep = !!state.topicKeepLocal || (topicFingerprint(wave.topic) !== state.topicFp && !topicTextSame);
   const topicOrigChanged = topicFingerprint(tPlan) !== origTopicFp;
   const lastTs = Math.max(Number(wave.topic.updatedAt) || 0, Number(tPlan.updatedAt) || 0);
-  if (topicOrigChanged && !topicKeep) {
+  if (args.migrate) {
+    const t = wave.topic;
+    if (!topicKeep) {
+      const contentSame = (t.content ?? '') === (tPlan.content ?? '') && (t.title ?? '') === (tPlan.title ?? '');
+      // a topic activity time that is only the HTML reading's clock error (at most 3 h ahead of the exact time) is corrected
+      const skew = Number(t.updatedAt) - Number(tPlan.updatedAt);
+      const updatedAt = skew >= 0 && skew <= 3 * 3_600_000 ? tPlan.updatedAt : Math.max(Number(t.updatedAt) || 0, Number(tPlan.updatedAt) || 0);
+      const rootAt = tPlan.rootUpdatedAt;
+      if (!contentSame || (rootAt && t.rootUpdatedAt !== rootAt) || Number(t.createdAt) !== Number(tPlan.createdAt) || updatedAt !== t.updatedAt) {
+        const { title, content, importedFrom } = tPlan;
+        writes.push({ ...t, title, content, importedFrom, ...(rootAt ? { rootUpdatedAt: rootAt } : {}), createdAt: tPlan.createdAt, updatedAt,
+          _rev: t._rev, yjsGeneration: contentSame ? (Number(t.yjsGeneration) || 0) : (Number(t.yjsGeneration) || 0) + 1 });
+        repaired.push(topicId);
+      }
+    } else if (Number(wave.topic.createdAt) !== Number(tPlan.createdAt)) {
+      writes.push({ ...wave.topic, createdAt: tPlan.createdAt, _rev: wave.topic._rev });
+    }
+  } else if (topicOrigChanged && !topicKeep) {
     const { title, content, rootUpdatedAt, rootAuthorAvatar, importedFrom } = tPlan;
     writes.push({ ...wave.topic, title, content, importedFrom, ...(rootUpdatedAt ? { rootUpdatedAt } : {}),
       ...(rootAuthorAvatar ? { rootAuthorAvatar } : {}), _rev: wave.topic._rev, updatedAt: lastTs,
@@ -304,7 +348,7 @@ export async function refreshTopic(args: {
   const summary = { newBlips: newIds.length, changedBlips: changedIds.length, conflicts, keptLocal, goneFromOriginal: gone, repaired };
   if (!writes.length) {
     return out('unchanged', { reason: 'backup newer but nothing to merge', ...summary,
-      state: { ...state, snapshotMtime, at: now, map: mapAll, keepLocal: [...keep], topicKeepLocal: topicKeep,
+      state: { ...state, ...fmt, snapshotMtime, at: now, map: mapAll, keepLocal: [...keep], topicKeepLocal: topicKeep,
         canonFp: { ...(state.canonFp || {}), ...Object.fromEntries([...byId].filter(([id]) => !local.has(id)).map(([id, b]) => [id, blipCanonFp(b)])) } } });
   }
   if (args.dry) return out('refreshed', { reason: 'dry run, nothing written', ...summary, writes: writes.length });
@@ -330,6 +374,6 @@ export async function refreshTopic(args: {
   for (const id of plannedIds) ofp[id] = blipFingerprint(planned.get(id));
   const newState: TopicState = { topicId, snapshotMtime, count: plannedIds.length, map: mapAll, fp, topicFp: topicFingerprint(after.topic), at: now,
     origFp: ofp, origTopicFp: topicFingerprint(tPlan), keepLocal: [...keep], topicKeepLocal: topicKeep,
-    canonFp: Object.fromEntries([...liveAfter].map(([id, b]) => [id, blipCanonFp(b)])), canonTopicFp: topicCanonFp(after.topic) };
+    canonFp: Object.fromEntries([...liveAfter].map(([id, b]) => [id, blipCanonFp(b)])), canonTopicFp: topicCanonFp(after.topic), ...fmt };
   return out('refreshed', { ...summary, readMarkersCleared: cleared, writes: writes.length, state: newState });
 }

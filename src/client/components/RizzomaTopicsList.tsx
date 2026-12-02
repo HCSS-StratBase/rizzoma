@@ -34,7 +34,7 @@ function getUnreadBarHeight(unreadCount: number, totalCount: number): number {
 }
 
 // Format date: show time if today, otherwise show date
-function formatSmartDate(timestamp: number): string {
+export function formatSmartDate(timestamp: number): string {
   const date = new Date(timestamp);
   const now = new Date();
   const isToday = date.toDateString() === now.toDateString();
@@ -47,8 +47,8 @@ function formatSmartDate(timestamp: number): string {
       hour12: true
     });
   } else {
-    // Show date like "17 Jan"
-    return date.toLocaleDateString('en-US', {
+    // Show date like "17 Jan": DAY first, as the original lists it (en-US wrote "Jan 17", SDS 2 Dec 2026)
+    return date.toLocaleDateString('en-GB', {
       day: 'numeric',
       month: 'short'
     });

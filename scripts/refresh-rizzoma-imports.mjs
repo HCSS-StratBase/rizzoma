@@ -22,11 +22,13 @@ import path from 'node:path';
 const dist = new URL('../dist/server/server/', import.meta.url);
 const { find, getDocsById, bulkDocs } = await import(new URL('lib/couch.js', dist).href);
 const { parseBackupHtml } = await import(new URL('lib/backupImport.js', dist).href);
+const { parseBackupJson } = await import(new URL('lib/backupImportJson.js', dist).href);
 const { flattenBackupJson, refreshTopic } = await import(new URL('lib/backupRefresh.js', dist).href);
 
 const argv = process.argv.slice(2);
 const opt = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
 const DRY = argv.includes('--dry-run');
+const MIGRATE = argv.includes('--migrate-json');
 const STATE = opt('--state-dir') || '/var/lib/rizzoma-refresh';
 const DATA = '/data/backups/rizzoma-backups/data';
 const HTML_DIR = `${DATA}/backups`; const JSON_DIR = `${DATA}/backups-json`;
@@ -125,14 +127,21 @@ async function main() {
   for (const t of todo) {
     beat({ current: t.id });
     try {
-      const h = fileFor(HTML_DIR, t.id, 'html'); const j = fileFor(JSON_DIR, t.id, 'json');
-      if (!h || !j) { st.counts.refused++; st.refused.push({ id: t.id, reason: `backup file missing (html ${!!h}, json ${!!j})` }); continue; }
-      const hp = path.join(HTML_DIR, h); const jp = path.join(JSON_DIR, j);
-      const snapshotMtime = Math.min(fs.statSync(hp).mtimeMs, fs.statSync(jp).mtimeMs);
       const state = readJson(`${STATE}/topics/${t.id}.json`);
+      // JSON-FIRST (2 Dec 2026): a topic whose recorded state says 'json1' is read from the JSON backup alone; --migrate-json
+      // moves a topic still recorded from the HTML reading over, once (read markers and local edits kept, nothing turns unread)
+      const jsonFirst = state?.format === 'json1';
+      const migrate = MIGRATE && !!state && !jsonFirst;
+      const useJson = jsonFirst || migrate;
+      if (MIGRATE && !state) { st.counts.skipped++; st.skipped.push({ id: t.id, reason: 'no recorded state: nothing to migrate' }); continue; }
+      const h = useJson ? null : fileFor(HTML_DIR, t.id, 'html'); const j = fileFor(JSON_DIR, t.id, 'json');
+      if ((!useJson && !h) || !j) { st.counts.refused++; st.refused.push({ id: t.id, reason: `backup file missing (html ${!!h}, json ${!!j})` }); continue; }
+      const jp = path.join(JSON_DIR, j);
+      const jsonObj = JSON.parse(fs.readFileSync(jp, 'utf8'));
+      const snapshotMtime = useJson ? fs.statSync(jp).mtimeMs : Math.min(fs.statSync(path.join(HTML_DIR, h)).mtimeMs, fs.statSync(jp).mtimeMs);
       const r = await refreshTopic({
-        topicId: t.id, parsed: parseBackupHtml(fs.readFileSync(hp, 'utf8')), seq: flattenBackupJson(JSON.parse(fs.readFileSync(jp, 'utf8'))),
-        snapshotMtime, state, deps, extraParticipants: [SDS], dry: DRY,
+        topicId: t.id, parsed: useJson ? parseBackupJson(jsonObj) : parseBackupHtml(fs.readFileSync(path.join(HTML_DIR, h), 'utf8')), seq: flattenBackupJson(jsonObj),
+        snapshotMtime, state, deps, extraParticipants: [SDS], dry: DRY, ...(migrate ? { migrate: true } : {}), ...(useJson ? { format: 'json1' } : {}),
       });
       const key = r.status === 'skipped-local-edits' ? 'skipped' : r.status;
       st.counts[key] = (st.counts[key] || 0) + 1;

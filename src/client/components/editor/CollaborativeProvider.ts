@@ -459,7 +459,7 @@ export class SocketIOProvider {
     window.dispatchEvent(new CustomEvent('toast', {
       detail: {
         type: 'error',
-        message: 'This edit was rejected and editing has been paused. Your local changes are preserved for recovery.',
+        message: `This edit was rejected and editing has been paused. Your local changes are preserved for recovery.${error ? ` (reason: ${error})` : ''}`,
       },
     }));
     window.dispatchEvent(new CustomEvent('rizzoma:collaboration-update-rejected', {
