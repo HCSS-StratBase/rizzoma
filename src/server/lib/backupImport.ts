@@ -207,6 +207,8 @@ export type ImportReport = {
   readMarkers: number;
   files: { stored: number; missingInBackup: number; list: ImportedFile[] };
   stats: ParseStats; parsedTimes: { with: number; without: number };
+  /** replies too large to show inline: stored as a preview plus a separate full-text document */
+  hugeBlips?: Array<{ blipId: string; bytes: number; paragraphs: number; textTruncated: boolean }>;
 };
 
 export const canonicalUserIdForEmail = (email: string) => `user:email:${createHash('sha256').update(email.trim().toLowerCase(), 'utf8').digest('hex')}`;
@@ -250,20 +252,62 @@ const withMarkers = (html: string, childIds: string[][], uploads: Map<number, st
     }));
 
 
-/** CouchDB refuses a document over its max_document_size (8 MB by default). One blip of the original (Resilience in the fields of cyber and
- *  disinformation, a pasted batch log of 32,490 paragraphs, 32.6 MB) is larger than that. Such a blip is cut at a paragraph boundary and ends with a
- *  visible notice; the full text stays in the original's backup file. Nothing is cut silently, and a smaller blip is never touched. */
-export const MAX_BLIP_HTML_BYTES = 6_000_000;
+/** CouchDB refuses a document over its max_document_size. The live limit is 64 MB (raised from the 8 MB default on 2 Dec 2026, after one
+ *  reply of the original held 30 MB); MAX_BLIP_HTML_BYTES stays below it with room for JSON escaping. A reply above it is cut at a paragraph
+ *  boundary and ends with a visible notice; the full text stays in the original's backup file. Nothing is cut silently, and a smaller reply
+ *  is never touched. */
+export const MAX_BLIP_HTML_BYTES = 48_000_000;
+/** A reply above this size does not go into the blip as it is: a browser builds about 40 DOM nodes per paragraph, and opening the 5.4 MB
+ *  version of the 30 MB reply froze a tab for 33 s in one task (62 s to open, 800,000 nodes). Such a reply is stored as a short preview
+ *  with a link, and its full text as a separate document (type blip_fulltext) that is read only on request. */
+export const HUGE_BLIP_BYTES = 1_500_000;
+export const HUGE_BLIP_PREVIEW_PARAGRAPHS = 40;
+
+const closeOpenTags = (cut: string): string => {
+  const open: string[] = [];
+  for (const m of cut.matchAll(/<(\/?)(ul|ol|li|blockquote)\b[^>]*>/g)) { if (m[1]) open.pop(); else open.push(m[2]!); }
+  return open.reverse().map((t) => `</${t}>`).join('');
+};
+/** Cut html at the last paragraph or list item that ends before maxChars; the tags left open are returned closed. */
+const cutHtmlAtParagraph = (html: string, maxChars: number): string => {
+  let cut = html.slice(0, Math.max(0, Math.floor(maxChars)));
+  const end = Math.max(cut.lastIndexOf('</p>'), cut.lastIndexOf('</li>'));
+  cut = end > 0 ? cut.slice(0, end + (cut.startsWith('</li>', end) ? 5 : 4)) : cut;
+  return cut;
+};
 export function limitBlipHtml(html: string, originalId: string, max = MAX_BLIP_HTML_BYTES): string {
   const bytes = Buffer.byteLength(html, 'utf8');
   if (bytes <= max) return html;
-  let cut = html.slice(0, Math.floor(max * 0.9));
-  const end = Math.max(cut.lastIndexOf('</p>'), cut.lastIndexOf('</li>'));
-  cut = end > 0 ? cut.slice(0, end + (cut.startsWith('</li>', end) ? 5 : 4)) : cut;
-  const open: string[] = [];
-  for (const m of cut.matchAll(/<(\/?)(ul|ol|li|blockquote)\b[^>]*>/g)) { if (m[1]) open.pop(); else open.push(m[2]!); }
+  const cut = cutHtmlAtParagraph(html, max * 0.9);
   const notice = `<p><em>[Cut by the import: this reply of the original (${esc(originalId)}) held ${(bytes / 1e6).toFixed(1)} MB of text, more than the database accepts for one blip. The full text is in the original's backup.]</em></p>`;
-  return cut + notice + open.reverse().map((t) => `</${t}>`).join('');
+  return cut + notice + closeOpenTags(cut);
+}
+
+export interface HugeBlipParts { stub: string; text: string; bytes: number; paragraphs: number; textTruncated: boolean }
+const decodeEntities = (t: string): string => t.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+/** Plain text of a blip's html, one paragraph or list item per line (thread markers dropped). */
+export function blipHtmlToLines(html: string): string {
+  return decodeEntities(String(html || '')
+    .replace(/<span[^>]*data-blip-thread="[^"]*"[^>]*>[^<]*<\/span>/g, '')
+    .replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|li|h[1-6])>/gi, '\n').replace(/<[^>]+>/g, ''))
+    .replace(/[ \t]+\n/g, '\n').replace(/\n\s*\n+/g, '\n').trim();
+}
+/** Split a blip too large to show inline into a preview (the blip's own content) and the full text (a document of its own). */
+export function hugeBlipParts(html: string, blipId: string, originalId: string): HugeBlipParts {
+  const bytes = Buffer.byteLength(html, 'utf8');
+  const paragraphs = (html.match(/<\/p>/g) || []).length;
+  let cutAt = 0; let seen = 0;
+  for (const m of html.matchAll(/<\/p>/g)) { seen += 1; cutAt = (m.index ?? 0) + 4; if (seen >= HUGE_BLIP_PREVIEW_PARAGRAPHS) break; }
+  const head = cutHtmlAtParagraph(html.slice(0, cutAt || Math.min(html.length, 60_000)), 200_000);
+  const url = `/api/blips/${encodeURIComponent(blipId).replace(/%3A/gi, ':')}/full-text`;
+  const notice = `<p><em>[This reply of the original (${esc(originalId)}) holds ${(bytes / 1e6).toFixed(1)} MB of text in ${paragraphs.toLocaleString('en-US')} paragraphs, too much to show inline. The first ${HUGE_BLIP_PREVIEW_PARAGRAPHS} paragraphs are shown here. <a href="${url}" target="_blank" rel="noopener">Open the full text</a> (plain text, new tab).]</em></p>`;
+  let text = blipHtmlToLines(html);
+  let textTruncated = false;
+  if (Buffer.byteLength(text, 'utf8') > MAX_BLIP_HTML_BYTES) {
+    text = text.slice(0, Math.floor(MAX_BLIP_HTML_BYTES * 0.9)); text = text.slice(0, text.lastIndexOf('\n') + 1) + '\n[Cut by the import: more text than the database accepts for one document. The full text is in the original\'s backup.]\n';
+    textTruncated = true;
+  }
+  return { stub: head + notice + closeOpenTags(head), text, bytes, paragraphs, textTruncated };
 }
 
 export async function importParsedTopic(parsed: ParsedTopic, deps: ImportDeps, opts: ImportOptions = {}): Promise<ImportReport> {
@@ -357,9 +401,13 @@ export async function importParsedTopic(parsed: ParsedTopic, deps: ImportDeps, o
   for (const p of planned) {
     const { uploads, names, list } = await resolveFiles(p.reply, p.id);
     const created = p.reply.createdAt ?? firstTs;
+    const fullHtml = ensureBlbHtml(withMarkers(p.reply.html, p.childIds, uploads, names));
+    // a reply too large to show inline: preview in the blip, full text in a document of its own (see HUGE_BLIP_BYTES)
+    const huge = Buffer.byteLength(fullHtml, 'utf8') > HUGE_BLIP_BYTES ? hugeBlipParts(fullHtml, p.id, p.reply.originalId ?? p.id) : null;
     const r = await upsert({
       _id: p.id, type: 'blip', waveId: topicId, parentId: p.parentId,
-      content: limitBlipHtml(ensureBlbHtml(withMarkers(p.reply.html, p.childIds, uploads, names)), p.reply.originalId ?? p.id),
+      content: huge ? huge.stub : limitBlipHtml(fullHtml, p.reply.originalId ?? p.id),
+      ...(huge ? { fullText: { docId: `blip_fulltext:${p.id}`, bytes: huge.bytes, paragraphs: huge.paragraphs, textTruncated: huge.textTruncated } } : {}),
       createdAt: created, updatedAt: created, yjsGeneration: 0,
       authorId: uid(p.reply.author), authorName: p.reply.author.name, ...(p.reply.author.avatar ? { authorAvatar: p.reply.author.avatar } : {}),
       deleted: false, isFoldedByDefault: true,
@@ -367,6 +415,15 @@ export async function importParsedTopic(parsed: ParsedTopic, deps: ImportDeps, o
       ...(list.length ? { importedFiles: list } : {}),
     });
     report.blips[r]++;
+    if (huge) {
+      const docId = `blip_fulltext:${p.id}`;
+      const doc = { _id: docId, type: 'blip_fulltext', waveId: topicId, blipId: p.id, text: huge.text, bytes: huge.bytes, paragraphs: huge.paragraphs,
+        textTruncated: huge.textTruncated, createdAt: created, updatedAt: created,
+        importedFrom: { source: 'rizzoma.com backup', originalTopicId: parsed.originalTopicId, originalReplyId: p.reply.originalId ?? '' } };
+      const ex = await deps.getDoc(docId);
+      if (!ex) { if (!dry) await deps.insertDoc(doc); } else if (ex.text !== doc.text && !dry) await deps.updateDoc({ ...ex, ...doc, _rev: ex._rev });
+      (report.hugeBlips ||= []).push({ blipId: p.id, bytes: huge.bytes, paragraphs: huge.paragraphs, textTruncated: huge.textTruncated });
+    }
   }
 
   const originalAvatars: Record<string, string> = {};

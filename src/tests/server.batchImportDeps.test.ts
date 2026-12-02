@@ -77,9 +77,10 @@ describe('oversize blips and byte-limited chunks', () => {
     const small = '<ul><li><p>one</p></li></ul>';
     expect(limitBlipHtml(small, 'x')).toBe(small);
     const big = '<ul><li>' + '<p>[2023-12-21] [INFO] Accumulated tokens: 1 | Moderately Related</p>'.repeat(120_000) + '</li></ul>';
-    expect(Buffer.byteLength(big)).toBeGreaterThan(MAX_BLIP_HTML_BYTES);
-    const out = limitBlipHtml(big, '0_b_big');
-    expect(Buffer.byteLength(out)).toBeLessThan(MAX_BLIP_HTML_BYTES);
+    expect(Buffer.byteLength(big)).toBeGreaterThan(6_000_000);
+    expect(MAX_BLIP_HTML_BYTES).toBe(48_000_000);
+    const out = limitBlipHtml(big, '0_b_big', 6_000_000);
+    expect(Buffer.byteLength(out)).toBeLessThan(6_000_000);
     expect(out).toContain('Cut by the import');
     expect(out.endsWith('</li></ul>')).toBe(true);
     expect((out.match(/<p>/g) || []).length).toBe((out.match(/<\/p>/g) || []).length);
