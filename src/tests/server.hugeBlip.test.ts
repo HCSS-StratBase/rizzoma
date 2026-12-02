@@ -44,7 +44,7 @@ describe('a reply too large to show inline', () => {
   });
   it('the importer writes the preview into the blip and the full text into its own document, and leaves normal blips alone', async () => {
     const { docs, deps } = store();
-    const big = parseBackupJson(fixture(HUGE_PARAS), ID);
+    const big = parseBackupJson(fixture(HUGE_PARAS));
     const r = await importParsedTopic(big, deps, {});
     const blip = [...docs.values()].find((d) => d.type === 'blip' && d.fullText);
     expect(blip).toBeTruthy();
@@ -58,11 +58,11 @@ describe('a reply too large to show inline', () => {
     expect(r.hugeBlips?.[0]).toMatchObject({ blipId: blip._id, paragraphs: HUGE_PARAS });
     // a second run writes nothing new
     const rev = docs.get(blip.fullText.docId)._rev;
-    await importParsedTopic(parseBackupJson(fixture(HUGE_PARAS), ID), deps, {});
+    await importParsedTopic(parseBackupJson(fixture(HUGE_PARAS)), deps, {});
     expect(docs.get(blip.fullText.docId)._rev).toBe(rev);
     // a normal blip has no fullText and is stored whole
     const { docs: docs2, deps: deps2 } = store();
-    await importParsedTopic(parseBackupJson(fixture(50), ID), deps2, {});
+    await importParsedTopic(parseBackupJson(fixture(50)), deps2, {});
     expect([...docs2.values()].some((d) => d.type === 'blip_fulltext' || d.fullText)).toBe(false);
   });
 });
