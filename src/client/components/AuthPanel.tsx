@@ -47,6 +47,19 @@ export function AuthPanel({
   const [oauthStatus, setOauthStatus] = useState<OAuthStatus>({ google: false, facebook: false, microsoft: false, twitter: false, saml: false });
   const canRegister = recoveryMode || inviteRegistration;
 
+  // A provider sign-in with a retired (merged) address comes back as ?error=account_merged&use=<new address>.
+  useEffect(() => {
+    try {
+      const q = new URLSearchParams(window.location.search);
+      if (q.get('error') === 'account_merged') {
+        const use = q.get('use');
+        setError(use
+          ? `This address now belongs to ${use}. Please sign in with ${use}.`
+          : 'This address was merged into another account. Please sign in with the new address.');
+      }
+    } catch { /* no URL access: nothing to show */ }
+  }, []);
+
   // Check OAuth availability
   useEffect(() => {
     if (scrubPasswordResetFragment()) {
@@ -146,6 +159,14 @@ export function AuthPanel({
       if (!r.ok) {
         const serverMsg = typeof r.data === 'object' && r.data && 'error' in r.data ? String((r.data as any).error) : '';
         const detail = serverMsg ? ` [${serverMsg}]` : ` [HTTP ${r.status}]`;
+        if (kind === 'login' && serverMsg === 'account_merged') {
+          const useEmail = typeof r.data === 'object' && r.data && 'useEmail' in r.data ? String((r.data as any).useEmail || '') : '';
+          setPassword('');
+          setError(useEmail
+            ? `This address now belongs to ${useEmail}. Please sign in with ${useEmail}.`
+            : 'This address was merged into another account. Please sign in with the new address.');
+          return;
+        }
         if (kind === 'register' && serverMsg === 'email_in_use' && inviteToken) {
           // An invited person who already has an account landed on the sign-up form: send them to sign in, with the reason.
           setPassword('');

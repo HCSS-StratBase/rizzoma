@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { findOne, updateDoc } from './couch.js';
 import { sendPasswordResetEmail } from '../services/email.js';
 import { normalizeAuthVersion } from './sessionCredentials.js';
+import { isMergedUser } from './mergedAccounts.js';
 
 export const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
 const MAX_COUCH_ATTEMPTS = 4;
@@ -23,6 +24,7 @@ export type PasswordResetUser = {
   authVersion?: number;
   passwordReset?: PasswordResetState;
   passwordChangedAt?: number;
+  mergedInto?: string;
   createdAt: number;
   updatedAt: number;
 };
@@ -52,6 +54,8 @@ async function storeLatestResetToken(
     // Password recovery applies only to an existing password credential.
     // OAuth-only accounts keep using their verified provider.
     if (!user?._id || !user.passwordHash) return null;
+    // A retired (merged) address gets no reset mail: the response stays generic.
+    if (isMergedUser(user)) return null;
     const next: PasswordResetUser = {
       ...user,
       passwordReset: {

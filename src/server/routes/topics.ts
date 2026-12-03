@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { deleteDoc, find, findOne, getDoc, insertDoc, updateDoc, view } from '../lib/couch.js';
+import { resolveMergedEmail } from '../lib/mergedAccounts.js';
 import {
   clearBlipSeedAuthority,
   disconnectWaveSockets,
@@ -419,7 +420,7 @@ router.post('/', requireAuth, csrfProtect(), inviteRateLimit, async (req, res): 
           // Resolve an existing account when possible. Do not create a
           // credential-less `type:user` placeholder: that used to block the
           // invitee's later registration with `email_in_use`.
-          const user = await findOne<User>({ type: 'user', email }).catch(() => null);
+          const user = await findOne<User>({ type: 'user', email: await resolveMergedEmail(email) }).catch(() => null);
           const targetUserId = user?._id || `invite:${email}`;
           const invite = createInviteToken(now);
           const topicUrl = buildInviteUrl(baseUrl, topicId, invite.token);
