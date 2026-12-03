@@ -9,6 +9,7 @@ import { noStore } from '../middleware/noStore.js';
 import { requireAuth } from '../middleware/auth.js';
 import { csrfProtect } from '../middleware/csrf.js';
 import { z } from 'zod';
+import { orderChildrenForDisplay } from '../../shared/displayOrder.js';
 import { inviteRateLimit } from '../middleware/inviteRateLimit.js';
 import {
   buildAccessibleTopicSelector,
@@ -116,6 +117,24 @@ async function loadWaveBlipTree(waveId: string): Promise<{ blips: Blip[]; roots:
     const parentId = (blip.parentId ?? null) as string | null;
     if (!byParent.has(parentId)) byParent.set(parentId, []);
     byParent.get(parentId)!.push(blip as Blip);
+  }
+  // Number the replies of every blip in the order the PAGE shows them (inline replies where their [+] marker stands in the
+  // text, then the others by creation time), not by creation time alone: Next walks this order, and on imported topics the
+  // two differ (SDS, 3 Dec 2026: Next did not start at the first unread blip and did not go in order). The topic's own
+  // replies follow the markers in the topic's content.
+  if (Array.from(byParent.values()).some((kids) => kids.length > 1)) {
+    const contentById = new Map<string, string>();
+    for (const blip of blips) contentById.set(String((blip as any)._id), String((blip as any).content || ''));
+    let topicContent = '';
+    if ((byParent.get(null) || []).length > 1) {
+      try { topicContent = String(((await getDoc<{ content?: string }>(waveId)) as any)?.content || ''); } catch { /* legacy topic without a document */ }
+    }
+    for (const [parentId, kids] of byParent) {
+      if (kids.length < 2) continue;
+      const html = parentId === null ? topicContent : (contentById.get(parentId) || '');
+      const ordered = orderChildrenForDisplay(html, kids.map((k) => ({ id: String((k as any)._id), blip: k })));
+      byParent.set(parentId, ordered.map((o) => o.blip));
+    }
   }
   const toNode = (blip: Blip): FlatBlip => ({
     id: (blip as any)._id,

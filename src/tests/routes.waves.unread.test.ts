@@ -318,4 +318,42 @@ describe('routes: /api/waves unread/next', () => {
     expect(response.body.error).toContain('503 simulated storage failure');
     expect(readDocs[0]?.['_rev']).toBe('1-x');
   });
+
+  it('numbers the replies of a blip in the order the page shows them (inline replies at their marker, then the others), not by creation time', async () => {
+    const marker = (id: string) => `<span class="blip-thread-marker" data-blip-thread="${id}">+</span>`;
+    waveBlips = [
+      {
+        id: 'p', createdAt: 1, updatedAt: 1,
+        content: `<ul><li><p>first line ${marker('c2')}</p></li><li><p>second line ${marker('c1')}</p></li></ul>`,
+        // creation order: c1, c2, c3; the page shows c2 (first line), c1 (second line), then c3 (no marker: list reply)
+        children: [
+          { id: 'c1', content: 'one', createdAt: 2, updatedAt: 2 },
+          { id: 'c2', content: 'two', createdAt: 3, updatedAt: 3 },
+          { id: 'c3', content: 'three', createdAt: 4, updatedAt: 4 },
+        ],
+      },
+    ] as any;
+    const resp = await runRoute('GET', '/:id/unread', { params: { id: 'w1' } });
+    expect(resp.body.unread).toEqual(['p', 'c2', 'c1', 'c3']);
+    expect(resp.body.positions).toEqual([0, 1, 2, 3]);
+    // Next walks the same order: first c2 (not c1, the oldest), then c1, then c3
+    const first = await runRoute('GET', '/:id/next', { params: { id: 'w1' }, query: { after: 'p' } });
+    expect(first.body.next).toBe('c2');
+    const second = await runRoute('GET', '/:id/next', { params: { id: 'w1' }, query: { after: 'c2' } });
+    expect(second.body.next).toBe('c1');
+  });
+
+  it("numbers the topic's own replies in the order of the markers in the topic's content", async () => {
+    const marker = (id: string) => `<span class="blip-thread-marker" data-blip-thread="${id}">+</span>`;
+    // creation order r1, r2, r3; the topic's bullets show r3, r1, r2
+    waveBlips = [
+      { id: 'r1', content: 'a', createdAt: 1, updatedAt: 1 },
+      { id: 'r2', content: 'b', createdAt: 2, updatedAt: 2 },
+      { id: 'r3', content: 'c', createdAt: 3, updatedAt: 3 },
+    ] as any;
+    readDocs = [{ _id: 'w1', type: 'topic', content: `<ul><li><p>Oneliner ${marker('r3')}</p></li><li><p>Background ${marker('r1')}</p></li><li><p>Progress ${marker('r2')}</p></li></ul>` }];
+    const resp = await runRoute('GET', '/:id/unread', { params: { id: 'w1' } });
+    expect(resp.body.unread).toEqual(['r3', 'r1', 'r2']);
+  });
+
 });
