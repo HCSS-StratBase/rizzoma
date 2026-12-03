@@ -13,6 +13,8 @@ import type { Blip } from '../schemas/wave.js';
 import { identityFromRequest, requireWaveAccess, resolveBlipAccess } from '../lib/access.js';
 import { csrfProtect } from '../middleware/csrf.js';
 import { randomUUID } from 'node:crypto';
+import { gzip } from 'node:zlib';
+import { promisify } from 'node:util';
 import {
   reconcileStoredContentReferences,
   validateStoredContentReferences,
@@ -192,6 +194,8 @@ async function markBlipAndDescendantsDeleted(
 }
 
 const router = Router();
+
+const gzipAsync = promisify(gzip);
 
 type StoredBlip = Blip & { _id: string; _rev?: string };
 
@@ -696,6 +700,14 @@ router.get('/:id/full-text', requireAuth, async (req, res): Promise<void> => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Disposition', 'inline');
     res.setHeader('Cache-Control', 'private, max-age=300');
+    // nginx does not compress text/plain, and the text can be 30 MB: compress it here for a client that accepts gzip (about 10x for logs)
+    if (/\bgzip\b/i.test(String(req.headers['accept-encoding'] || ''))) {
+      const gz = await gzipAsync(Buffer.from(doc.text, 'utf8'), { level: 6 });
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.send(gz);
+      return;
+    }
     res.send(doc.text);
   } catch (e: any) {
     if (String(e?.message).startsWith('404')) { res.status(404).json({ error: 'not_found', requestId: (req as any)?.id }); return; }
