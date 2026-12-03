@@ -24,8 +24,12 @@ export function isMergedUser(user: MergeTombstone | null | undefined): boolean {
 export async function resolveMergedEmail(email: string): Promise<string> {
   const normalized = String(email || '').trim().toLowerCase();
   if (!normalized) return normalized;
-  const user = await findOne<MergeTombstone & { email?: string }>({ type: 'user', email: normalized }).catch(() => null);
-  if (user && isMergedUser(user) && user.mergedIntoEmail) return String(user.mergedIntoEmail).trim().toLowerCase();
+  try {
+    const user = await findOne<MergeTombstone & { email?: string }>({ type: 'user', email: normalized });
+    if (user && isMergedUser(user) && user.mergedIntoEmail) return String(user.mergedIntoEmail).trim().toLowerCase();
+  } catch {
+    // A failed lookup must never block an invitation or a send: fall back to the address as typed.
+  }
   return normalized;
 }
 
