@@ -16,7 +16,10 @@ describe('phone reading width (nested blips at <= 600 px)', () => {
     expect(phone).toMatch(/blip-main-content[^{]*\{\s*padding-right: 0 !important;/);
     expect(phone).toMatch(/--li-reserve: 0px/);
   });
-  it('puts the avatar and date on their own line instead of a side column', () => {
-    expect(phone).toMatch(/position: static !important;[\s\S]*order: -1 !important;/);
+  it('puts the avatar and date top right, level with the first bullet, and reserves room for them on the first item only', () => {
+    // 3 Dec 2026, SDS: "The avatar has to be top-aligned with the first bullet." (it used to take a line of its own.)
+    expect(phone).toMatch(/position: absolute !important;[\s\S]*top: 2px !important;[\s\S]*right: 2px !important;/);
+    expect(phone).toMatch(/blip-text > ul:first-child > li:first-child[\s\S]*padding-right: 44px !important;/);
+    expect(phone).not.toMatch(/order: -1 !important;/);
   });
 });
