@@ -94,3 +94,10 @@ source_commit: a4d4d583
 | [`reference/assets-and-snapshots.md`](reference/assets-and-snapshots.md) | `□` | `2026-11-07` | `public/` (legacy sprites under `public/s/`), `snapshots/`, root files. |
 
 **¶ Coverage rule** □ `python3 scripts/wiki_coverage.py` fails when any code file, script, doc, legacy image or screenshot folder is not mentioned by name in `wiki/`. Run the generator, then the check, after adding files.
+
+
+---
+
+## 7. Current state (3 Dec 2026, night)
+
+- **¶ State** [M] The live app (`https://138-201-62-161.nip.io/?layout=rizzoma`, lane green) runs release `dd380cc`; all 659 RuBase topics are imported from the original's JSON backup, owned by SDS, refreshed nightly at 01:40 (660 topics in the set). Newest wiki paragraphs: log ¶273 to ¶275; the [session handoff](https://drive.google.com/file/d/1CBZ-CGIJgvqcsoxPw8ldnRwnUwAPmbjv/view?usp=drivesdk) lists the open items and decisions, and the first ten minutes for a new session. Everything not hand-verified is marked as such there.
