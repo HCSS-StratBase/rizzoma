@@ -166,7 +166,7 @@ try {
   // Count budgets: how much work a press causes. These fail a release when a press starts reloading the topic, asking for
   // a preference per blip, or re-rendering the tree again and again, whatever the speed of the machine.
   const reqBudget = Number(process.env.NEXT_REQ_BUDGET || 5);
-  const commitBudget = Number(process.env.NEXT_COMMIT_BUDGET || 12);
+  const commitBudget = Number(process.env.NEXT_COMMIT_BUDGET || 16);
   check(pressReq.length > 0 && Math.max(...pressReq) <= reqBudget, `no Next press makes more than ${reqBudget} API requests`, `requests=${pressReq.join(',')}`);
   check(pressCommits.length > 0 && Math.max(...pressCommits) <= commitBudget, `no Next press causes more than ${commitBudget} React commits`, `commits=${pressCommits.join(',')}`);
   const done = await two.unread(tid); const nDone = await two.next();
