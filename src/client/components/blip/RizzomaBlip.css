@@ -2015,14 +2015,28 @@
   .inline-child-expanded .blip-container.nested-blip .blip-contributors-info,
   .rizzoma-parity .inline-child-expanded .blip-container.nested-blip .blip-contributors-info,
   .rizzoma-parity .inline-child-expanded .blip-view-mode > .blip-content-row > .blip-contributors-info {
-    position: static !important;
-    order: -1 !important;
-    width: 100% !important;
-    flex-direction: row !important;
-    justify-content: flex-end !important;
+    /* 3 Dec 2026, SDS: "The avatar has to be top-aligned with the first bullet." The avatar and its time sit in the
+       top right corner of the content row, level with the first line, and take no row of their own. Only the first
+       list item keeps a 44 px right margin for them (rule below), so deeper levels still cost no width. */
+    position: absolute !important;
+    top: 2px !important;
+    right: 2px !important;
+    order: 0 !important;
+    width: 40px !important;
+    flex-direction: column !important;
+    justify-content: flex-start !important;
     align-items: center !important;
-    gap: 6px !important;
+    gap: 1px !important;
     min-width: 0 !important;
+  }
+  .inline-child-expanded .blip-content-row,
+  .rizzoma-parity .inline-child-expanded .blip-content-row {
+    position: relative !important;
+  }
+  .inline-child-expanded .blip-text > ul:first-child > li:first-child,
+  .inline-child-expanded .blip-text > p:first-child {
+    padding-right: 44px !important;
+    min-height: 36px;
   }
   /* First level: the box opens under a topic-root line, whose list item keeps its 44 px badge reservation and whose
      text column keeps the root avatar's 46 px; the box reaches over both, as on desktop (-54 px) but further. */
@@ -2067,4 +2081,13 @@ li > p:has(> br:only-child):has(+ figure.gadget-block) {
 ul > li:has(> figure.gadget-block:first-child)::before,
 ul > li:has(> p:first-child:empty + figure.gadget-block)::before {
   content: none !important;
+}
+
+/* Hyperlinks in blip text stay blue after a visit (3 Dec 2026, Liliia: "I do not like the purple color of the hyperlinks ...
+   let us make it blue"; the original Rizzoma shows one blue). The browser default turns a visited link purple. */
+.blip-text a,
+.blip-text a:visited,
+.topic-content-view a,
+.topic-content-view a:visited {
+  color: #0000ee;
 }

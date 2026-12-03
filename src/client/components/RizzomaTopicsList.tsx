@@ -258,8 +258,18 @@ export function RizzomaTopicsList({ onTopicSelect, selectedTopicId, isAuthed }: 
     }
   }, []);
 
+  // Titles only or titles with a snippet (3 Dec 2026, SDS to Claude: "add a toggle on top - just topic title; a bit more
+  // detail"; Liliia found the rows busy). The choice is remembered in this browser.
+  const [compactList, setCompactListState] = useState<boolean>(() => {
+    try { return window.localStorage.getItem('rizzoma:topics-compact') === '1'; } catch { return false; }
+  });
+  const setCompactList = (next: boolean) => {
+    setCompactListState(next);
+    try { window.localStorage.setItem('rizzoma:topics-compact', next ? '1' : '0'); } catch { /* not persisted */ }
+  };
+
   return (
-    <div className="rizzoma-topics-list">
+    <div className={`rizzoma-topics-list${compactList ? ' compact' : ''}`}>
       <div className="topics-header">
         <div className="search-query-container">
           <input
@@ -284,6 +294,16 @@ export function RizzomaTopicsList({ onTopicSelect, selectedTopicId, isAuthed }: 
         </div>
         <SearchModeBar />
         {showSearchHelp ? <SearchHelp onClose={() => setShowSearchHelp(false)} /> : null}
+        <button
+          type="button"
+          className="topics-density-toggle"
+          data-testid="topics-density-toggle"
+          aria-pressed={compactList}
+          title={compactList ? 'Show a bit more detail (title and snippet)' : 'Show only the topic titles'}
+          onClick={() => setCompactList(!compactList)}
+        >
+          {compactList ? 'More detail' : 'Titles only'}
+        </button>
         <select
           className="topics-filter"
           data-testid="topics-filter"

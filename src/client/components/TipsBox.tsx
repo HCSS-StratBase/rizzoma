@@ -2,8 +2,32 @@ import { useState } from 'react';
 import { HelpOverlay } from './HelpOverlay';
 import './TipsBox.css';
 
+const TIPS_MIN_KEY = 'rizzoma:tips-minimized';
+// Below this window height the shortcuts panel (about 190 px) leaves the topic list one row to scroll in
+// (measured at 1100x417; Liliia on a 13.3 inch laptop, 3 Dec 2026: "I cannot scroll down to see all topics").
+const TIPS_SHORT_SCREEN_PX = 780;
+
+function initialTipsMinimized(): boolean {
+  try {
+    const stored = window.localStorage.getItem(TIPS_MIN_KEY);
+    if (stored === '1') return true;
+    if (stored === '0') return false;
+  } catch {
+    // storage blocked: fall back to the screen height
+  }
+  return typeof window !== 'undefined' && window.innerHeight < TIPS_SHORT_SCREEN_PX;
+}
+
 export function TipsBox() {
-  const [minimized, setMinimized] = useState(false);
+  const [minimized, setMinimizedState] = useState<boolean>(initialTipsMinimized);
+  const setMinimized = (next: boolean) => {
+    setMinimizedState(next);
+    try {
+      window.localStorage.setItem(TIPS_MIN_KEY, next ? '1' : '0');
+    } catch {
+      // not persisted: the panel still toggles for this visit
+    }
+  };
   // There is no recorded video in this product: Play video opens the written First steps and shortcuts (the same window as Help).
   const [firstSteps, setFirstSteps] = useState(false);
 
