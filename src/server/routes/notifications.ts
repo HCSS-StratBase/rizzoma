@@ -9,6 +9,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { noStore } from '../middleware/noStore.js';
 import { sendInviteEmail } from '../services/email.js';
 import { getDoc, insertDoc, updateDoc, find } from '../lib/couch.js';
+import { resolveMergedEmail } from '../lib/mergedAccounts.js';
 import { requireWaveAccess } from '../lib/access.js';
 import { csrfProtect } from '../middleware/csrf.js';
 import { buildInviteUrl, createInviteToken, invitationTokenDocId, resolveInviteBaseUrl, sortParticipantCandidates } from '../lib/invitations.js';
@@ -80,7 +81,7 @@ router.post('/invite', requireAuth, csrfProtect(), inviteRateLimit, async (req, 
       return;
     }
     const now = Date.now();
-    const existingUsers = await find<any>({ type: 'user', email: normalizedEmail }, { limit: 1 }).catch(() => ({ docs: [] as any[] }));
+    const existingUsers = await find<any>({ type: 'user', email: await resolveMergedEmail(normalizedEmail) }, { limit: 1 }).catch(() => ({ docs: [] as any[] }));
     const existingUser = existingUsers.docs?.[0];
     const invite = createInviteToken(now);
     const targetUserId = existingUser?._id || `invite:${normalizedEmail}`;
