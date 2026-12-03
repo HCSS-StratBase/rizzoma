@@ -15,6 +15,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { noStore } from '../middleware/noStore.js';
 import { csrfProtect } from '../middleware/csrf.js';
 import { find, getDoc, insertDoc } from '../lib/couch.js';
+import { resolveMergedEmail } from '../lib/mergedAccounts.js';
 import { identityFromRequest, resolveBlipAccess, resolveWaveAccess } from '../lib/access.js';
 import { resolveInviteBaseUrl } from '../lib/invitations.js';
 import { sendBlipSendEmail } from '../services/email.js';
@@ -104,7 +105,7 @@ router.post('/:id/send', requireAuth, csrfProtect(), async (req, res): Promise<v
         let user: any = null;
         if (target.userId) user = await getDoc<any>(target.userId).catch(() => null);
         else if (target.email) {
-          const found = await find<any>({ type: 'user', email: target.email }, { limit: 1 }).catch(() => ({ docs: [] as any[] }));
+          const found = await find<any>({ type: 'user', email: await resolveMergedEmail(String(target.email)) }, { limit: 1 }).catch(() => ({ docs: [] as any[] }));
           user = found.docs?.[0] || null;
         }
         if (!user || user.type !== 'user') { r.status = 'no_account'; results.push(r); continue; }

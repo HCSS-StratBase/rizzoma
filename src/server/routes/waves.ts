@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { find, getDoc, insertDoc, updateDoc, view } from '../lib/couch.js';
+import { resolveMergedEmail } from '../lib/mergedAccounts.js';
 import { emitEvent, refreshWaveSocketAccess } from '../lib/socket.js';
 import type { Blip, Wave, BlipRead, WaveParticipant } from '../schemas/wave.js';
 import { computeWaveUnreadCounts, invalidateUnreadCache, unreadParentLinks } from '../lib/unread.js';
@@ -1030,7 +1031,7 @@ router.post('/:id/participants', requireAuth, csrfProtect(), inviteRateLimit, as
       // Find or reference user by email
       let targetUserId = `invite:${email}`;
       try {
-        const userResult = await find<any>({ type: 'user', email }, { limit: 1 });
+        const userResult = await find<any>({ type: 'user', email: await resolveMergedEmail(email) }, { limit: 1 });
         if (userResult.docs?.[0]) {
           targetUserId = userResult.docs[0]._id;
         }

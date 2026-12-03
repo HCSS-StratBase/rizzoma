@@ -17,6 +17,7 @@ import {
   queuePasswordResetDelivery,
 } from '../lib/passwordReset.js';
 import { revokeUserSessions } from '../middleware/session.js';
+import { AccountMergedError, ACCOUNT_MERGED_ERROR, authFailureRedirect, isMergedUser } from '../lib/mergedAccounts.js';
 import { checkSessionCredentialVersion, normalizeAuthVersion } from '../lib/sessionCredentials.js';
 // import { config } from '../config.js';
 
@@ -95,6 +96,9 @@ type User = {
   emailVerifiedAt?: number;
   emailVerificationProvider?: 'google' | 'facebook' | 'microsoft' | 'twitter' | 'saml' | 'invitation';
   authVersion?: number;
+  mergedInto?: string;
+  mergedIntoEmail?: string;
+  mergedAt?: number;
 };
 
 type SessionIdentity = { id?: string; email: string; name?: string; avatar?: string; authVersion?: number };
@@ -154,6 +158,11 @@ router.post('/register', authLimiter, csrfProtect(), async (req, res): Promise<v
     const { email, password, ownerRecoveryToken, inviteToken } = RegisterBody.parse(req.body ?? {});
     const normalized = email.trim().toLowerCase();
     const existing = await findOne<User>({ type: 'user', email: normalized });
+    if (existing && isMergedUser(existing)) {
+      // A retired address never registers again; the generic code does not reveal the new address.
+      res.status(409).json({ error: ACCOUNT_MERGED_ERROR, requestId: (req as any)?.id });
+      return;
+    }
     const invitationVerified = await hasValidInvitationClaim(inviteToken, normalized);
     // Never let an unauthenticated password signup claim a credential-less
     // invite/owner placeholder merely by knowing its email address. Existing
@@ -260,6 +269,11 @@ router.post('/login', loginLimiter, csrfProtect(), async (req, res): Promise<voi
     if (!user.passwordHash) { res.status(401).json({ error: 'invalid_credentials', requestId: (req as any)?.id }); return; }
     const ok = await bcryptCompare(password, user.passwordHash);
     if (!ok) { res.status(401).json({ error: 'invalid_credentials', requestId: (req as any)?.id }); return; }
+    if (isMergedUser(user)) {
+      // Only after the correct password for the old address is proven do we name the new one.
+      res.status(409).json({ error: ACCOUNT_MERGED_ERROR, useEmail: user.mergedIntoEmail, requestId: (req as any)?.id });
+      return;
+    }
     await establishAuthenticatedSession(req, res, {
       id: user._id,
       email: user.email,
@@ -636,6 +650,8 @@ async function findOrCreateVerifiedUser(input: {
     throw new Error('oauth_link_required');
   };
   rejectUnverifiedPasswordPreclaim(user);
+  // The provider has verified this mailbox, so naming the account it moved to is safe.
+  if (user && isMergedUser(user)) throw new AccountMergedError(String(user.mergedIntoEmail || ''));
   if (!user) {
     const doc: User = {
       _id: canonicalUserIdForEmail(email),
@@ -797,7 +813,7 @@ router.get('/google/callback', async (req, res): Promise<void> => {
   } catch (error) {
     console.error('[auth] Google OAuth error:', error);
     logAuthEvent(req, { provider: 'google', ok: false, reason: 'exception' });
-    res.redirect('/?error=google_auth_error');
+    res.redirect(authFailureRedirect(error, '/?error=google_auth_error'));
   }
 });
 
@@ -908,7 +924,7 @@ router.get('/facebook/callback', async (req, res): Promise<void> => {
     res.redirect(clientUrl ? `${clientUrl}/?layout=rizzoma` : '/?layout=rizzoma');
   } catch (error) {
     console.error('[auth] Facebook OAuth error:', error);
-    res.redirect('/?error=facebook_auth_error');
+    res.redirect(authFailureRedirect(error, '/?error=facebook_auth_error'));
   }
 });
 
@@ -1037,7 +1053,7 @@ router.get('/microsoft/callback', async (req, res): Promise<void> => {
     res.redirect(clientUrl ? `${clientUrl}/?layout=rizzoma` : '/?layout=rizzoma');
   } catch (error) {
     console.error('[auth] Microsoft OAuth error:', error);
-    res.redirect('/?error=microsoft_auth_error');
+    res.redirect(authFailureRedirect(error, '/?error=microsoft_auth_error'));
   }
 });
 
@@ -1133,7 +1149,7 @@ router.get('/twitter/callback', async (req, res): Promise<void> => {
     res.redirect(clientUrl ? `${clientUrl}/?layout=rizzoma` : '/?layout=rizzoma');
   } catch (error) {
     console.error('[auth] Twitter OAuth error:', error);
-    res.redirect('/?error=twitter_auth_error');
+    res.redirect(authFailureRedirect(error, '/?error=twitter_auth_error'));
   }
 });
 
@@ -1231,7 +1247,7 @@ router.post('/saml/callback', async (req, res): Promise<void> => {
     res.redirect(clientUrl ? `${clientUrl}/?layout=rizzoma` : '/?layout=rizzoma');
   } catch (error) {
     console.error('[auth] SAML callback error:', error);
-    res.redirect('/?error=saml_auth_error');
+    res.redirect(authFailureRedirect(error, '/?error=saml_auth_error'));
   }
 });
 
