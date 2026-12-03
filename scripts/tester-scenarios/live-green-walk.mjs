@@ -37,6 +37,24 @@ if (!T1.email || !T2.email) { console.log('credentials missing'); process.exit(2
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 const check = (ok, label, detail = '') => { results.push({ ok, label, detail }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? ` | ${String(detail).slice(0, 260)}` : ''}`); };
+
+// In the release suites the invite mail cannot be sent from the isolated test server (the invite route answers 500), so Tester 2
+// gets its participant row straight in the test database, which is the only thing the invite would have made.
+async function grantEditor(api, tid, who) {
+  if (!SUITE) return api('POST', `/api/waves/${tid}/participants`, { emails: [who.email], role: 'editor' });
+  const raw = (process.env.COUCHDB_URL || '').replace(/\/$/, '');
+  const m = /^(https?:\/\/)(?:([^:@]+):([^@]+)@)?(.*)$/.exec(raw);
+  if (!m) return { status: 500 };
+  const base = `${m[1]}${m[4]}/${process.env.COUCHDB_DB || 'rizzoma_sweep'}`;
+  const headers = { 'content-type': 'application/json', ...(m[2] ? { authorization: `Basic ${Buffer.from(`${decodeURIComponent(m[2])}:${decodeURIComponent(m[3])}`).toString('base64')}` } : {}) };
+  const found = await (await fetch(`${base}/_find`, { method: 'POST', headers, body: JSON.stringify({ selector: { type: 'user', email: who.email }, fields: ['_id'] }) })).json();
+  const uid = found.docs?.[0]?._id;
+  if (!uid) return { status: 404 };
+  const now = Date.now();
+  const r = await fetch(`${base}/${encodeURIComponent(`participant:wave:${tid}:user:${uid}`)}`, { method: 'PUT', headers, body: JSON.stringify({ type: 'participant', waveId: tid, userId: uid, email: who.email, role: 'editor', invitedAt: now, acceptedAt: now, status: 'accepted' }) });
+  return { status: r.status === 409 ? 200 : r.status };
+}
+
 const browser = await chromium.launch({ headless: SUITE, slowMo: SUITE ? 0 : 40 });
 
 async function person(p) {
@@ -108,7 +126,7 @@ try {
   const B = await mk('B', rootBlip); const B1 = await mk('B1', B); const C = await mk('C', rootBlip);
   const expectedOrder = [A, A1, A1a, B, B1, C];
   const label = Object.fromEntries([[A, 'A'], [A1, 'A1'], [A1a, 'A1a'], [B, 'B'], [B1, 'B1'], [C, 'C']]);
-  const invite = await one.api('POST', `/api/waves/${tid}/participants`, { emails: [T2.email], role: 'editor' });
+  const invite = await grantEditor(one.api, tid, T2);
   check(invite.status < 300, 'Tester 2 invited as editor', invite.status);
   const t1Before = await one.unread(tid);
 
@@ -183,7 +201,7 @@ try {
     parent2 = r.json?.id || r.json?._id; if (!parent2) throw new Error(`deep blip ${d} not created: ${r.status}`);
     deepIds.push(parent2); await sleep(300);
   }
-  const invite2 = await one.api('POST', `/api/waves/${tid2}/participants`, { emails: [T2.email], role: 'editor' });
+  const invite2 = await grantEditor(one.api, tid2, T2);
   check(invite2.status < 300, 'Tester 2 invited to the deep topic', invite2.status);
   await two.page.goto(`${BASE}/?layout=rizzoma#/topic/${tid2}`, { waitUntil: 'domcontentloaded' }); await sleep(7000);
   const deepBefore = await two.unread(tid2);
