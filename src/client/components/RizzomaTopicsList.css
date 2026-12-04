@@ -257,6 +257,15 @@
 }
 .rizzoma-topics-list.compact .search-result-item {
   min-height: 0;
+  /* titles only: a row is the title and the date, not the 58 px row of the detailed list (hand test, 4 Dec 2026) */
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+.rizzoma-topics-list.compact .wave-info {
+  top: 6px;
+}
+.rizzoma-topics-list.compact .wave-info .last-editing {
+  display: none;
 }
 .rizzoma-topics-list.compact .wave-info .info .last-changed {
   font-size: 10px;
@@ -265,4 +274,11 @@
 .rizzoma-topics-list.compact .wave-info .info .avatar {
   width: 22px;
   height: 22px;
+}
+
+/* An unstyled branding footer (letter mark, name, a Follow button and a shortcut legend) under the list duplicated the
+   shortcuts box and showed as debris ("RRizzoma Follow") at the bottom of the list once the list scrolled on its own
+   (4 Dec 2026). The shortcuts box below the list carries the brand and the shortcuts. */
+.topics-list-footer {
+  display: none;
 }

@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import './RightToolsPanel.css';
 import type { WaveUnreadState } from '../hooks/useWaveUnread';
 import { emitWaveUnread } from '../lib/socket';
@@ -8,6 +9,35 @@ import { ancestorChain, candidatesAfterPosition, nextCandidates } from '../lib/f
 import { logoutCurrentSession } from '../lib/logout';
 import { GadgetPalette, type GadgetType } from './GadgetPalette';
 import { ShellAuthControls } from './ShellAuthControls';
+
+/**
+ * Scrolls `el` into the middle of its own scroll area without moving the page. scrollIntoView also scrolls every
+ * ancestor it can, including the document and shell boxes with overflow hidden, which pushed the whole app 28 to 70 px
+ * up after a Next press (coordinator hand test, 4 Dec 2026). Ancestors that are not meant to scroll are put back.
+ */
+export function scrollIntoPane(el: Element): void {
+  const fixed: Array<[Element, number, number]> = [];
+  for (let a: Element | null = el.parentElement; a; a = a.parentElement) {
+    const oy = typeof getComputedStyle === 'function' ? getComputedStyle(a).overflowY : '';
+    if (oy !== 'auto' && oy !== 'scroll') fixed.push([a, a.scrollTop, a.scrollLeft]);
+  }
+  const se = document.scrollingElement;
+  const pageTop = se ? se.scrollTop : 0;
+  const pageLeft = se ? se.scrollLeft : 0;
+  el.scrollIntoView({ behavior: 'auto', block: 'center' });
+  for (const [a, top, left] of fixed) {
+    if (a.scrollTop !== top) a.scrollTop = top;
+    if (a.scrollLeft !== left) a.scrollLeft = left;
+  }
+  if (se) { if (se.scrollTop !== pageTop) se.scrollTop = pageTop; if (se.scrollLeft !== pageLeft) se.scrollLeft = pageLeft; }
+}
+
+/**
+ * The blue Next (this topic is done) opens the next topic with unread blips and must land straight on its FIRST unread
+ * blip, as the original did (SDS, 3 Dec 2026). The layout sets this before it changes the hash; the panel presses Next
+ * once the new topic's unread list is in and its content is on screen.
+ */
+export const pendingNextAfterOpen: { topicId: string | null; at: number } = { topicId: null, at: 0 };
 
 // Custom events for insert shortcuts - these are dispatched globally
 // and picked up by the active blip editor
@@ -212,6 +242,27 @@ function RightToolsPanelContent({
     dispatchInsertEvent(INSERT_EVENTS.GADGET, { type, url });
   }, []);
 
+  // After the blue Next opened this topic: press Next once, so the first unread blip is opened and shown (not only the topic).
+  const handleFollowGreenRef = useRef<() => Promise<void>>();
+  useEffect(() => {
+    const pending = pendingNextAfterOpen;
+    const waveId = unreadState?.waveId;
+    if (!pending.topicId || !waveId || pending.topicId !== waveId) return;
+    if (Date.now() - pending.at > 30000) { pending.topicId = null; return; }
+    if (unreadState?.loading || unreadCount === 0) return;
+    let cancelled = false;
+    let tries = 0;
+    const go = () => {
+      if (cancelled || pending.topicId !== waveId) return;
+      // wait until the topic's content is on screen, then press once
+      if (!document.querySelector('.topic-content-view') && tries < 60) { tries += 1; window.setTimeout(go, 100); return; }
+      pending.topicId = null;
+      void handleFollowGreenRef.current?.();
+    };
+    const t = window.setTimeout(go, 0);
+    return () => { cancelled = true; window.clearTimeout(t); };
+  }, [unreadState?.waveId, unreadState?.loading, unreadCount]);
+
   // Track the last blip expanded by Follow-the-Green so we can collapse it before jumping to next
   const lastExpandedRef = useRef<{ blipId: string; isInline: boolean } | null>(null);
   // The blip the last Next landed on and its place in document order, so the next click needs no extra request.
@@ -287,7 +338,7 @@ function RightToolsPanelContent({
       const marker = markers.find(isVisible) || markers[0] || null;
       if (marker) {
         triedToOpen = true;
-        marker.scrollIntoView({ behavior: 'auto', block: 'center' });
+        scrollIntoPane(marker);
         const open = () => window.dispatchEvent(new CustomEvent('rizzoma:open-inline-blip', { detail: { threadId: id } }));
         open();
         const el = await waitShown(id, open);
@@ -338,12 +389,16 @@ function RightToolsPanelContent({
     const collapsePrevious = (keepOpen: string[]) => {
       const prev = lastExpandedRef.current;
       if (!prev || keepOpen.includes(prev.blipId)) return;
-      window.dispatchEvent(new CustomEvent('rizzoma:deactivate-blip', { detail: { blipId: prev.blipId } }));
-      if (prev.isInline) {
-        window.dispatchEvent(new CustomEvent('rizzoma:collapse-inline-blip', { detail: { threadId: prev.blipId } }));
-      } else {
-        window.dispatchEvent(new CustomEvent('rizzoma:collapse-blip', { detail: { blipId: prev.blipId } }));
-      }
+      // Committed at once: a fold that lands a frame later moves the target up after it was scrolled to and shown, so the
+      // eye saw it jump (measured 4 Dec 2026: the target kept moving for 100 to 250 ms after it was active).
+      flushSync(() => {
+        window.dispatchEvent(new CustomEvent('rizzoma:deactivate-blip', { detail: { blipId: prev.blipId } }));
+        if (prev.isInline) {
+          window.dispatchEvent(new CustomEvent('rizzoma:collapse-inline-blip', { detail: { threadId: prev.blipId } }));
+        } else {
+          window.dispatchEvent(new CustomEvent('rizzoma:collapse-blip', { detail: { blipId: prev.blipId } }));
+        }
+      });
     };
 
     // Peek at the target's chain first so the previous blip is only folded when the target is not inside it.
@@ -378,13 +433,28 @@ function RightToolsPanelContent({
     lastTargetRef.current = { id: nextUnreadId, position: unreadState?.positionOf?.[nextUnreadId] ?? null };
 
     // Scroll to the blip: at once, as the original did (a smooth scroll made every press feel slow)
-    target.scrollIntoView({ behavior: 'auto', block: 'center' });
-
     // Activate the blip (show toolbar) via custom event — avoids triggering
-    // handleBlipClick's onBlipRead which would send a duplicate mark-read POST
-    window.dispatchEvent(new CustomEvent('rizzoma:activate-blip', {
-      detail: { blipId: nextUnreadId },
-    }));
+    // handleBlipClick's onBlipRead which would send a duplicate mark-read POST. Committed before the scroll, so the
+    // toolbar that appears does not shift the blip after it was centred.
+    flushSync(() => {
+      window.dispatchEvent(new CustomEvent('rizzoma:activate-blip', {
+        detail: { blipId: nextUnreadId },
+      }));
+    });
+    scrollIntoPane(target);
+    // If something above it still changes height in the next frames, centre it again rather than let it drift.
+    {
+      const el = target;
+      let lastTop = el.getBoundingClientRect().top;
+      let frames = 0;
+      const settle = () => {
+        frames += 1;
+        const top = el.getBoundingClientRect().top;
+        if (Math.abs(top - lastTop) > 1 && el.isConnected) { scrollIntoPane(el); lastTop = el.getBoundingClientRect().top; } else lastTop = top;
+        if (frames < 4 && typeof requestAnimationFrame === 'function') requestAnimationFrame(settle);
+      };
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(settle);
+    }
 
     // Mark as read. The count and the green markers change at once (optimistic); the server write runs in the
     // background, so the next press does not wait for a round trip to the VPS or for a refetch of the whole unread list.
@@ -415,6 +485,8 @@ function RightToolsPanelContent({
     }, 600);
     dispatchInsertEvent('rizzoma:unfold-all');
   }, []);
+
+  handleFollowGreenRef.current = handleFollowGreen;
 
   return (
     <div className="right-tools-panel">

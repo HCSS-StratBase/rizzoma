@@ -35,6 +35,19 @@ body {
   flex-direction: column;
 }
 
+/* The layout fills what the yellow banner leaves. It used to be 100vh tall under a 45 px banner, so the document was 45 px
+   taller than the window: the bottom of the topics list (and the shortcuts box) fell off the screen, and every Next press
+   scrolled the whole app up by up to the banner's height (coordinator hand test, 4 Dec 2026). */
+.rizzoma-app {
+  height: 100dvh;
+  overflow: hidden;
+}
+.rizzoma-app > .rizzoma-layout {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
+
 /* Auth overlay for Rizzoma layout */
 .rizzoma-auth-overlay {
   display: flex;
