@@ -1,6 +1,6 @@
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createRoot } from 'react-dom/client';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CollaborationUser } from '../client/components/editor/collaborationIdentity';
 
 const collaborationCalls = vi.hoisted(() => [] as Array<{
