@@ -2049,6 +2049,16 @@
   .rizzoma-parity .inline-child-expanded .blip-view-mode > .blip-content-row > .blip-main-content .blip-text li > .inline-child-expanded {
     margin-right: 0 !important;
   }
+  /* The first list item of a blip keeps 44 px on its right for the avatar (rule above), but that slot belongs to its
+     first LINE only. A child box or a sub-list opened inside that item reached only to the slot, so every level lost
+     44 px and at depth 5 the text was 3 px wide, one word per line (Next walk at 390 px, 4 Dec 2026). Below the first
+     line the item's content takes the full width again. */
+  .inline-child-expanded .blip-view-mode > .blip-content-row > .blip-main-content .blip-text > ul:first-child > li:first-child > .inline-child-expanded,
+  .rizzoma-parity .inline-child-expanded .blip-view-mode > .blip-content-row > .blip-main-content .blip-text > ul:first-child > li:first-child > .inline-child-expanded,
+  .inline-child-expanded .blip-text > ul:first-child > li:first-child > ul,
+  .inline-child-expanded .blip-text > ul:first-child > li:first-child > ol {
+    margin-right: -44px !important;
+  }
   .inline-child-expanded > .blip-container {
     padding: 4px 6px 4px 4px !important;
   }

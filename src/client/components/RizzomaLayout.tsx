@@ -7,7 +7,7 @@ import { PublicTopicsPanel } from './PublicTopicsPanel';
 import { StorePanel } from './StorePanel';
 import { TeamsPanel } from './TeamsPanel';
 import { RizzomaTopicDetail } from './RizzomaTopicDetail';
-import { RightToolsPanel } from './RightToolsPanel';
+import { pendingNextAfterOpen, RightToolsPanel } from './RightToolsPanel';
 import { CreateTopicModal } from './CreateTopicModal';
 import { PWAPrompts } from './PWAPrompts';
 import { VersionWatch } from './VersionWatch';
@@ -209,7 +209,11 @@ function RizzomaLayoutState({ isAuthed, user }: RizzomaLayoutProps) {
   );
 
   const handleNextTopic = useCallback(() => {
-    if (nextUnreadTopic) window.location.hash = `#/topic/${nextUnreadTopic.id}`;
+    if (!nextUnreadTopic) return;
+    // land on its first unread blip, not only on the topic (the panel presses Next once the topic is in)
+    pendingNextAfterOpen.topicId = nextUnreadTopic.id;
+    pendingNextAfterOpen.at = Date.now();
+    window.location.hash = `#/topic/${nextUnreadTopic.id}`;
   }, [nextUnreadTopic]);
 
   // Ctrl+Space → advance through unread (Follow-the-Green keyboard

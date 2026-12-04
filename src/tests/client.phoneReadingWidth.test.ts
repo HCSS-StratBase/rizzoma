@@ -22,4 +22,8 @@ describe('phone reading width (nested blips at <= 600 px)', () => {
     expect(phone).toMatch(/blip-text > ul:first-child > li:first-child[\s\S]*padding-right: 44px !important;/);
     expect(phone).not.toMatch(/order: -1 !important;/);
   });
+  it('gives the 44 px slot of the first item back to a child box or sub-list opened inside it (4 Dec 2026: depth 5 was 3 px wide)', () => {
+    expect(phone).toMatch(/ul:first-child > li:first-child > \.inline-child-expanded[\s\S]*?margin-right: -44px !important;/);
+    expect(phone).toMatch(/ul:first-child > li:first-child > ul[\s\S]*?margin-right: -44px !important;/);
+  });
 });
