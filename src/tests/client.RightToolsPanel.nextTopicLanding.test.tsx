@@ -56,6 +56,41 @@ describe('client: the blue Next lands on the first unread blip of the next topic
     act(() => root.unmount());
   });
 
+  it('the landing blip ends up active even when its listener is attached a few frames after it is shown (390 px hand test)', async () => {
+    (FEATURES as any).FOLLOW_GREEN = true;
+    const view = document.createElement('div');
+    view.className = 'topic-content-view';
+    const blip = document.createElement('div');
+    blip.className = 'rizzoma-blip blip-container unread';
+    blip.setAttribute('data-blip-id', 'w4:b1');
+    (blip as any).scrollIntoView = vi.fn();
+    view.appendChild(blip);
+    document.body.appendChild(view);
+    // the blip only starts listening 40 ms after it is on screen, as a just-unfolded blip whose effect is still pending
+    const heard: string[] = [];
+    const listen = (e: Event) => {
+      const id = (e as CustomEvent).detail?.blipId;
+      heard.push(id);
+      if (id === 'w4:b1') blip.classList.add('active');
+    };
+    window.setTimeout(() => window.addEventListener('rizzoma:activate-blip', listen), 40);
+    pendingNextAfterOpen.topicId = 'w4';
+    pendingNextAfterOpen.at = Date.now();
+    const s = state('w4', ['w4:b1']);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(<RightToolsPanel isAuthed={true} unreadState={s} />);
+    });
+    await act(async () => { await new Promise((r) => setTimeout(r, 300)); });
+    window.removeEventListener('rizzoma:activate-blip', listen);
+    expect(s.markBlipRead).toHaveBeenCalledWith('w4:b1');
+    expect(heard).toContain('w4:b1');
+    expect(blip.classList.contains('active')).toBe(true);
+    act(() => root.unmount());
+  });
+
   it('does nothing for a topic that was not opened by the blue Next', async () => {
     (FEATURES as any).FOLLOW_GREEN = true;
     const s = state('w3', ['w3:b1']);

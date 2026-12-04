@@ -436,11 +436,28 @@ function RightToolsPanelContent({
     // Activate the blip (show toolbar) via custom event — avoids triggering
     // handleBlipClick's onBlipRead which would send a duplicate mark-read POST. Committed before the scroll, so the
     // toolbar that appears does not shift the blip after it was centred.
-    flushSync(() => {
+    const activate = () => flushSync(() => {
       window.dispatchEvent(new CustomEvent('rizzoma:activate-blip', {
         detail: { blipId: nextUnreadId },
       }));
     });
+    activate();
+    // The blip must end up active. If it was unfolded a moment ago its listener may not have heard the event yet (seen
+    // on a phone right after the blue Next opened a topic, 4 Dec 2026): send it again on the next frames until it is.
+    {
+      const id = nextUnreadId;
+      let frames = 0;
+      const isActiveNow = () => !!document.querySelector(`.blip-container.active[data-blip-id="${cssEscape(id)}"]`);
+      const ensureActive = () => {
+        if (isActiveNow() || frames >= 60) return;
+        frames += 1;
+        activate();
+        const el = shownEl(id);
+        if (el && isActiveNow()) scrollIntoPane(el);
+        requestAnimationFrame(ensureActive);
+      };
+      if (!isActiveNow() && typeof requestAnimationFrame === 'function') requestAnimationFrame(ensureActive);
+    }
     scrollIntoPane(target);
     // If something above it still changes height in the next frames, centre it again rather than let it drift.
     {

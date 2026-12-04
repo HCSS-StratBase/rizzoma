@@ -1370,8 +1370,11 @@ function RizzomaBlipInner({
     return () => window.removeEventListener('rizzoma:ensure-inline-blip-expanded', handleEnsureInline);
   }, [blip.id, ensureInlineChildExpanded, inlineChildren]);
 
-  // Listen for activation-only events (from Follow-the-Green) — activates blip without triggering mark-read
-  useEffect(() => {
+  // Listen for activation-only events (from Follow-the-Green) — activates blip without triggering mark-read.
+  // A layout effect, so the listener is in place in the same commit that puts the blip on screen: Next activates a blip
+  // it has just unfolded, and a passive effect could still be pending then, so the event went unheard and nothing was
+  // shown active (hand test 4 Dec 2026, blue Next at 390 px).
+  useLayoutEffect(() => {
     const handleActivate = (e: Event) => {
       const { blipId: targetId } = (e as CustomEvent).detail || {};
       if (targetId === blip.id) {
