@@ -536,6 +536,8 @@
   }
   .mobile-layout.mobile-view-content .right-tools-container .right-tools-panel {
     width: 100%;
+    /* the desk rail caps the panel at 65 px; in the bar that squeezed Text view / Mind map onto each other (4 Dec 2026) */
+    max-width: none;
     height: 100%;
     flex-direction: row !important;
     align-items: center;
@@ -558,6 +560,19 @@
     padding: 8px 16px;
     margin-left: auto;
     box-shadow: none;
+    /* "Next" level with the arrow: the desk button's 43 px line height pushed the label below the arrow's centre */
+    align-items: center;
+    line-height: 1;
+  }
+  .mobile-layout.mobile-view-content .right-tools-panel > .next-button span,
+  .mobile-layout.mobile-view-content .right-tools-panel > .next-button img {
+    margin: 0;
+  }
+  /* the round icons are 40 px; the desk icon offsets were set for the 60 px rail buttons */
+  .mobile-layout.mobile-view-content .right-tools-panel > .view-toggle .view-btn .view-icon {
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
   }
   .mobile-layout.mobile-view-content .rizzoma-topic-detail {
     padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
