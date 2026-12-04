@@ -2744,12 +2744,26 @@ function RizzomaBlipInner({
       if (ex.style.top !== top) ex.style.top = top;
     };
     place();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const menu = box.querySelector(':scope > .blip-menu-container');
-    const ro = new ResizeObserver(place);
-    ro.observe(box);
-    if (menu) ro.observe(menu);
-    return () => ro.disconnect();
+    // The toolbar and the body can settle a frame or a commit later (hand test of fe556f06: the control was placed
+    // from a first line still 22 px higher); place again after two frames and once things have settled.
+    let raf = 0;
+    const raf1 = requestAnimationFrame(() => { place(); raf = requestAnimationFrame(place); });
+    const t1 = window.setTimeout(place, 120);
+    const t2 = window.setTimeout(place, 600);
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(place);
+      ro.observe(box);
+      const menu = box.querySelector(':scope > .blip-menu-container');
+      if (menu) ro.observe(menu);
+      const row = box.querySelector('.blip-content-row');
+      if (row) ro.observe(row);
+    }
+    return () => {
+      cancelAnimationFrame(raf1); cancelAnimationFrame(raf);
+      window.clearTimeout(t1); window.clearTimeout(t2);
+      ro?.disconnect();
+    };
   }, [expanderVisible, isActive, isEditing]);
 
   return (

@@ -21,23 +21,18 @@ await page.getByPlaceholder('Email address').click(); await k.type(env.USER, { d
 await page.getByPlaceholder('Password', { exact: true }).click(); await k.type(env.PASSWORD, { delay: 10 });
 await page.locator('.submit-btn').click(); await sleep(6000);
 await page.getByText(process.env.TOPIC || 'ACCEPTANCE 1795911901411').first().click(); await sleep(4000);
-for (let i = 0; i < 4; i++) {
-  const c = page.locator('.topic-content-view .blip-collapsed-row:visible').first();
+for (let i = 0; i < 1; i++) {
+  const c = page.locator('.blip-collapsed-row:visible').first();
   if (await c.count()) { await c.click(); await sleep(1500); }
 }
-const measure = () => page.evaluate(() => [...document.querySelectorAll('.blip-container.expanded')].map((b) => {
+const info = await page.evaluate(() => [...document.querySelectorAll('.blip-container.expanded')].map((b) => {
   const ex = [...b.children].find((c) => c.classList.contains('blip-expander'));
-  const li = b.querySelector('.blip-text li, .blip-text p');
-  if (!ex || !li) return null;
-  const e = ex.getBoundingClientRect(); const l = li.getBoundingClientRect(); const c = b.getBoundingClientRect();
-  return `offset expander=${Math.round(e.y - c.y)} line=${Math.round(l.y - c.y)} ${b.getAttribute('data-blip-id').slice(-6)} active=${b.classList.contains('active')} expander y=${Math.round(e.y)} h=${Math.round(e.height)} first-line y=${Math.round(l.y)} text='${li.textContent.trim().slice(0, 20)}' centre diff=${Math.round(e.y + e.height / 2 - (l.y + Math.min(l.height, 22) / 2))}`;
-}).filter(Boolean));
-for (const r of await measure()) console.log('A', r);
-await page.locator('.topic-content-view .blip-container.expanded:not(.topic-root) .blip-text li').first().click(); await sleep(1500);
-for (const r of await measure()) console.log('B', r);
-await page.screenshot({ path: (process.env.OUT || '/tmp/expander.png').replace('.png', '-b.png') });
-await page.locator('.topic-content-view .wave-title, .topic-content-view h1, .topic-content-view .topic-root .blip-text').first().click(); await sleep(1500);
-for (const r of await measure()) console.log('C', r);
-console.log('reply fields visible', await page.locator('.topic-content-view [placeholder="Write a reply..."]:visible').count());
+  const row = b.querySelector('.blip-content-row');
+  const li = b.querySelector('.blip-content-row .blip-text li, .blip-content-row .blip-text p');
+  const c = b.getBoundingClientRect();
+  const off = (e) => e ? Math.round(e.getBoundingClientRect().top - c.top) : null;
+  return `${(b.getAttribute('data-blip-id') || '').slice(-8)} active=${b.classList.contains('active')} exStyleTop='${ex ? ex.style.top : 'no-ex'}' ex=${off(ex)} row=${off(row)} li=${off(li)} liH=${li ? Math.round(li.getBoundingClientRect().height) : null} cls=${row ? [...row.children].map((x) => x.className).join('|').slice(0, 120) : ''}`;
+}));
+for (const r of info) console.log(r);
 await page.screenshot({ path: process.env.OUT || '/tmp/expander.png' });
 await browser.close();
