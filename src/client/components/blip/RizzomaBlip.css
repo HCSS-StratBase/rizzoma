@@ -1842,7 +1842,7 @@
 }
 .topic-content-view ul > li.blip-tag-row > ul > li,
 .blip-text ul > li.blip-tag-row > ul > li {
-  padding-left: 18px;
+  padding-left: 18px !important;
 }
 .topic-content-view ul > li.blip-tag-row > ul > li::before,
 .blip-text ul > li.blip-tag-row > ul > li::before {
@@ -2100,4 +2100,11 @@ ul > li:has(> p:first-child:empty + figure.gadget-block)::before {
 .topic-content-view a,
 .topic-content-view a:visited {
   color: #0000ee;
+}
+
+/* The [-] fold control of an expanded reply stands BESIDE the first bullet, as in the original, not on top of it
+   (coordinator hand test of 4dc952b6, 4 Dec 2026: the box at 6..24 px covered the bullet dot drawn left of the text
+   at 22 px). Move the reply's own text 18 px right; inline children have no control and keep their place. */
+.rizzoma-blip.blip-container.expanded:has(> .blip-expander) > .blip-content > .blip-view-mode > .blip-content-row > .blip-main-content > .blip-text {
+  padding-left: 18px !important;
 }
