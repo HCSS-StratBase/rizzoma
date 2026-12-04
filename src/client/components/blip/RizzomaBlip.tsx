@@ -2732,6 +2732,9 @@ function RizzomaBlipInner({
     const box = blipContainerRef.current;
     const ex = expanderRef.current;
     if (!box || !ex) return undefined;
+    // While editing, the control keeps its place under the toolbar (CSS): on the first line it covered the left of
+    // the editor, and a click meant to place the caret folded the blip (test:toolbar-inline, 4 Dec 2026).
+    if (isEditing) { ex.style.top = ''; return undefined; }
     const place = () => {
       const line = box.querySelector('.blip-content-row .blip-text li, .blip-content-row .blip-text p, .blip-content-row');
       if (!line) return;
