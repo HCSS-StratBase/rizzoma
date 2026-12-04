@@ -2736,7 +2736,10 @@ function RizzomaBlipInner({
     // the editor, and a click meant to place the caret folded the blip (test:toolbar-inline, 4 Dec 2026).
     if (isEditing) { ex.style.top = ''; return undefined; }
     const place = () => {
-      const line = box.querySelector('.blip-content-row .blip-text li, .blip-content-row .blip-text p, .blip-content-row');
+      // querySelector returns the first match in document order, so the row itself must not be in the same list
+      // (it precedes its own lines and was measured instead of the first line: 4 Dec 2026).
+      const line = box.querySelector('.blip-content-row .blip-text li, .blip-content-row .blip-text p')
+        || box.querySelector('.blip-content-row');
       if (!line) return;
       const l = (line as HTMLElement).getBoundingClientRect();
       const centre = l.top - box.getBoundingClientRect().top + Math.min(l.height, 22) / 2;
