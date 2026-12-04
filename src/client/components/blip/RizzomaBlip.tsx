@@ -482,6 +482,7 @@ function RizzomaBlipInner({
   const editorRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const blipContainerRef = useRef<HTMLDivElement>(null);
+  const expanderRef = useRef<HTMLDivElement>(null);
   const [areCommentsVisible, setAreCommentsVisible] = useState(() => getInlineCommentsVisibility(blip.id));
   const inlineVisibilityMetadata = getInlineCommentsVisibilityMetadata(blip.id);
   const inlineVisibilityUpdatedAtRef = useRef(inlineVisibilityMetadata?.updatedAt ?? 0);
@@ -2722,6 +2723,32 @@ function RizzomaBlipInner({
   }, [activeBlipCtx, activeBlipIdInCtx, blip.id, handleFinishEdit]);
 
 
+  // The [-] fold control of an expanded reply sits level with the blip's first line, whether or not the toolbar
+  // is shown above it and however many rows that toolbar wraps to on a phone (it used to sit at a fixed 40 px,
+  // under the first line when the toolbar was hidden: coordinator hand test, 4 Dec 2026).
+  const expanderVisible = !showCollapsedView && !isTopicRoot && !isInlineChild;
+  useLayoutEffect(() => {
+    if (!expanderVisible) return undefined;
+    const box = blipContainerRef.current;
+    const ex = expanderRef.current;
+    if (!box || !ex) return undefined;
+    const place = () => {
+      const line = box.querySelector('.blip-content-row .blip-text li, .blip-content-row .blip-text p, .blip-content-row');
+      if (!line) return;
+      const l = (line as HTMLElement).getBoundingClientRect();
+      const centre = l.top - box.getBoundingClientRect().top + Math.min(l.height, 22) / 2;
+      const top = `${Math.max(0, Math.round(centre - ex.offsetHeight / 2))}px`;
+      if (ex.style.top !== top) ex.style.top = top;
+    };
+    place();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const menu = box.querySelector(':scope > .blip-menu-container');
+    const ro = new ResizeObserver(place);
+    ro.observe(box);
+    if (menu) ro.observe(menu);
+    return () => ro.disconnect();
+  }, [expanderVisible, isActive, isEditing]);
+
   return (
     <div
       ref={blipContainerRef}
@@ -2756,6 +2783,7 @@ function RizzomaBlipInner({
           {/* Expand/Collapse control - shows [−] when expanded (hidden for inline children) */}
           {!isTopicRoot && !isInlineChild && (
             <div
+              ref={expanderRef}
               className={`blip-expander ${unreadMarkerActive ? 'unread' : 'read'}`}
               onClick={handleToggleExpand}
               role="button"
@@ -3147,7 +3175,9 @@ function RizzomaBlipInner({
         ) : null}
 
         {/* Reply Input - at the BOTTOM per BLB structure */}
-        {!isTopicRoot && !isEditing && blip.permissions.canComment && (
+        {/* Only the active blip offers its own reply field (as the original): an inactive reply showed a second
+            "Write a reply..." right above the topic's own one (coordinator hand test, 4 Dec 2026). */}
+        {!isTopicRoot && !isEditing && blip.permissions.canComment && (isActive || showReplyForm) && (
           <div className="blip-reply-inline">
             {!showReplyForm ? (
               <input
