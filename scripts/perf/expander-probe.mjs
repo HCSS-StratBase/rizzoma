@@ -25,13 +25,13 @@ for (let i = 0; i < 1; i++) {
   const c = page.locator('.blip-collapsed-row:visible').first();
   if (await c.count()) { await c.click(); await sleep(1500); }
 }
-const info = await page.evaluate(() => [...document.querySelectorAll('.blip-container.expanded')].map((b) => {
-  const ex = [...b.children].find((c) => c.classList.contains('blip-expander'));
-  const row = b.querySelector('.blip-content-row');
+const info = await page.evaluate(() => [...document.querySelectorAll('.blip-container.expanded:not(.topic-root)')].map((b) => {
   const li = b.querySelector('.blip-content-row .blip-text li, .blip-content-row .blip-text p');
-  const c = b.getBoundingClientRect();
-  const off = (e) => e ? Math.round(e.getBoundingClientRect().top - c.top) : null;
-  return `${(b.getAttribute('data-blip-id') || '').slice(-8)} active=${b.classList.contains('active')} exStyleTop='${ex ? ex.style.top : 'no-ex'}' ex=${off(ex)} row=${off(row)} li=${off(li)} liH=${li ? Math.round(li.getBoundingClientRect().height) : null} cls=${row ? [...row.children].map((x) => x.className).join('|').slice(0, 120) : ''}`;
+  const chain = []; for (let e = li; e && e !== b; e = e.parentElement) chain.unshift(String(e.className).split(' ')[0] || e.tagName);
+  const ex = [...b.children].find((c) => c.classList.contains('blip-expander'));
+  const r = (e) => e ? Math.round(e.getBoundingClientRect().left - b.getBoundingClientRect().left) : null;
+  const ul = li && li.parentElement;
+  return `cls=${b.className} | chain=${chain.join(' > ')} | exLeft=${r(ex)} exW=${ex ? ex.offsetWidth : 0} liLeft=${r(li)} ulLeft=${r(ul)} ulPad=${ul ? getComputedStyle(ul).paddingLeft : ''}`;
 }));
 for (const r of info) console.log(r);
 await page.screenshot({ path: process.env.OUT || '/tmp/expander.png' });
