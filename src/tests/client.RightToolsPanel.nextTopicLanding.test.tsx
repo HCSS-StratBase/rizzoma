@@ -91,6 +91,40 @@ describe('client: the blue Next lands on the first unread blip of the next topic
     act(() => root.unmount());
   });
 
+  it('the landing blip is made active again when a late effect switches it off right after landing (5 Dec 2026)', async () => {
+    (FEATURES as any).FOLLOW_GREEN = true;
+    const view = document.createElement('div');
+    view.className = 'topic-content-view';
+    const blip = document.createElement('div');
+    blip.className = 'rizzoma-blip blip-container unread';
+    blip.setAttribute('data-blip-id', 'w5:b1');
+    (blip as any).scrollIntoView = vi.fn();
+    view.appendChild(blip);
+    document.body.appendChild(view);
+    const listen = (e: Event) => { if ((e as CustomEvent).detail?.blipId === 'w5:b1') blip.classList.add('active'); };
+    window.addEventListener('rizzoma:activate-blip', listen);
+    // a stale release effect of the just-opened blip switches it off once, shortly after the landing
+    let knocked = false;
+    const knock = window.setInterval(() => {
+      if (!knocked && blip.classList.contains('active')) { knocked = true; blip.classList.remove('active'); }
+    }, 5);
+    pendingNextAfterOpen.topicId = 'w5';
+    pendingNextAfterOpen.at = Date.now();
+    const s = state('w5', ['w5:b1']);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(<RightToolsPanel isAuthed={true} unreadState={s} />);
+    });
+    await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
+    window.clearInterval(knock);
+    window.removeEventListener('rizzoma:activate-blip', listen);
+    expect(knocked).toBe(true);
+    expect(blip.classList.contains('active')).toBe(true);
+    act(() => root.unmount());
+  });
+
   it('does nothing for a topic that was not opened by the blue Next', async () => {
     (FEATURES as any).FOLLOW_GREEN = true;
     const s = state('w3', ['w3:b1']);
