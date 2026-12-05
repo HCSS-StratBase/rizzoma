@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 // Single-active-blip invariant (BLB §18b2 three-state model): a topic shows at
@@ -9,13 +9,23 @@ import type { ReactNode } from 'react';
 interface ActiveBlipState {
   activeBlipId: string | null;
   setActiveBlip: (id: string | null) => void;
+  // The id most recently claimed, read at call time. An effect still pending from an earlier render carries the old
+  // activeBlipId; it must not undo a claim made since (4 Dec 2026: Next activated a blip it had just unfolded, and that
+  // blip's pending release effect, still holding "someone else is active", switched it off again 17 ms later).
+  getActiveBlipId?: () => string | null;
 }
 
 const ActiveBlipContext = createContext<ActiveBlipState | null>(null);
 
 export function ActiveBlipProvider({ children }: { children: ReactNode }) {
-  const [activeBlipId, setActiveBlip] = useState<string | null>(null);
-  const value = useMemo(() => ({ activeBlipId, setActiveBlip }), [activeBlipId]);
+  const [activeBlipId, setActiveBlipState] = useState<string | null>(null);
+  const latestRef = useRef<string | null>(null);
+  const setActiveBlip = useCallback((id: string | null) => {
+    latestRef.current = id;
+    setActiveBlipState(id);
+  }, []);
+  const getActiveBlipId = useCallback(() => latestRef.current, []);
+  const value = useMemo(() => ({ activeBlipId, setActiveBlip, getActiveBlipId }), [activeBlipId, setActiveBlip, getActiveBlipId]);
   return <ActiveBlipContext.Provider value={value}>{children}</ActiveBlipContext.Provider>;
 }
 

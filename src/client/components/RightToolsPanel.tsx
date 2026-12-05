@@ -443,20 +443,32 @@ function RightToolsPanelContent({
     });
     activate();
     // The blip must end up active. If it was unfolded a moment ago its listener may not have heard the event yet (seen
-    // on a phone right after the blue Next opened a topic, 4 Dec 2026): send it again on the next frames until it is.
+    // on a phone right after the blue Next opened a topic, 4 Dec 2026), or it may be switched off again by a late effect
+    // of the just-opened topic (5 Dec 2026, +active then -active 17 ms later): for the next 40 frames, while the reader has
+    // not clicked or typed, send it again whenever it is not active.
     {
       const id = nextUnreadId;
       let frames = 0;
+      let userActed = false;
+      const onUser = () => { userActed = true; };
+      window.addEventListener('pointerdown', onUser, { capture: true, once: true });
+      window.addEventListener('keydown', onUser, { capture: true, once: true });
       const isActiveNow = () => !!document.querySelector(`.blip-container.active[data-blip-id="${cssEscape(id)}"]`);
       const ensureActive = () => {
-        if (isActiveNow() || frames >= 60) return;
+        if (userActed || frames >= 40) {
+          window.removeEventListener('pointerdown', onUser, { capture: true });
+          window.removeEventListener('keydown', onUser, { capture: true });
+          return;
+        }
         frames += 1;
-        activate();
-        const el = shownEl(id);
-        if (el && isActiveNow()) scrollIntoPane(el);
+        if (!isActiveNow()) {
+          activate();
+          const el = shownEl(id);
+          if (el && isActiveNow()) scrollIntoPane(el);
+        }
         requestAnimationFrame(ensureActive);
       };
-      if (!isActiveNow() && typeof requestAnimationFrame === 'function') requestAnimationFrame(ensureActive);
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(ensureActive);
     }
     scrollIntoPane(target);
     // If something above it still changes height in the next frames, centre it again rather than let it drift.

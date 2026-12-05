@@ -2690,7 +2690,8 @@ function RizzomaBlipInner({
           claimedThisEditRef.current = true;
           claimActive();
         }
-      } else if (isTopicRoot && effectiveExpanded && activeBlipCtx.activeBlipId === null) {
+      } else if (isTopicRoot && effectiveExpanded && activeBlipCtx.activeBlipId === null
+        && (!activeBlipCtx.getActiveBlipId || activeBlipCtx.getActiveBlipId() === null)) {
         claimActive();
       }
     } else if (isInlineChild) {
@@ -2705,6 +2706,9 @@ function RizzomaBlipInner({
   // chrome — finishing (and thereby saving) any edit in progress first.
   useEffect(() => {
     if (!activeBlipCtx || activeBlipIdInCtx === blip.id) return;
+    // This effect can run late, after this blip has claimed the slot since the render it belongs to (a blip Next has
+    // just unfolded and activated): the claim made since wins, so the blip stays active.
+    if (activeBlipCtx.getActiveBlipId && activeBlipCtx.getActiveBlipId() === blip.id) return;
     // Infinite fractal (2026-11-10). Inspiration: original Rizzoma
     // (original-rizzoma-src/src/client/blip/view.coffee:511-539,
     // initInsertInlineBlip + setEditModeEnabled) kept the WAVE in edit mode
