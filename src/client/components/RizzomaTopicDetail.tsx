@@ -9,6 +9,7 @@ import type { GadgetInsertDetail } from '../gadgets/types';
 import { toast } from './Toast';
 import { InviteModal } from './InviteModal';
 import { ShareModal } from './ShareModal';
+import { ThemeToggle } from './ThemeToggle';
 import ExportModal from './ExportModal';
 import { getInviteProblem } from '../lib/fragmentSecrets';
 import ExportMultipleModal from './ExportMultipleModal';
@@ -2176,6 +2177,7 @@ function RizzomaTopicDetailState({
             🔒 Share
           </button>
         )}
+        <ThemeToggle />
         <div className="gear-menu-container" ref={gearMenuRef}>
           <button
             className={`collab-btn gear-btn ${showGearMenu ? 'active' : ''}`}

@@ -1,0 +1,74 @@
+/*
+ * Dark theme (SDS, 17 Dec 2026: "I DO want a moon and sun toggle on the production site").
+ *
+ * The app carries several thousand hard-coded light colours across its stylesheets (the legacy
+ * rizzoma.com look), so the dark theme is a colour inversion of the whole page with the hue turned
+ * back, rather than a second hand-written palette. Inverting and then rotating the hue by 180 degrees
+ * keeps every hue (the green unread markers and the green Next button stay green, blue stays blue)
+ * and swaps light for dark. Photographs, avatars, uploaded pictures, video and embedded frames are
+ * inverted a second time so they show in their true colours.
+ *
+ * A filter on the ROOT element does not change the containing block of fixed-position descendants
+ * (CSS Filter Effects 1, section 5), so fixed toolbars, menus and modals keep their place.
+ */
+html[data-theme='dark'] {
+  filter: invert(1) hue-rotate(180deg);
+  background: #fff; /* becomes the dark page background after the inversion */
+  color-scheme: light; /* native controls are inverted with everything else */
+}
+
+html[data-theme='dark'] img,
+html[data-theme='dark'] picture,
+html[data-theme='dark'] video,
+html[data-theme='dark'] iframe,
+html[data-theme='dark'] embed,
+html[data-theme='dark'] object,
+html[data-theme='dark'] [data-theme-keep-colours] {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+/* An image inside an element that is already kept in its true colours must not be turned back again. */
+html[data-theme='dark'] [data-theme-keep-colours] img,
+html[data-theme='dark'] [data-theme-keep-colours] video,
+html[data-theme='dark'] [data-theme-keep-colours] iframe {
+  filter: none;
+}
+
+/* The sun/moon toggle: the round icon button of the house standard (RUBASE_WEB_STANDARD H6). */
+.collab-btn.theme-toggle-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  flex: none;
+  color: #364552;
+}
+
+.theme-toggle-btn svg {
+  display: block;
+}
+
+.theme-toggle-btn .ico-sun {
+  display: none;
+}
+
+html[data-theme='dark'] .theme-toggle-btn .ico-moon {
+  display: none;
+}
+
+html[data-theme='dark'] .theme-toggle-btn .ico-sun {
+  display: block;
+}
+
+.theme-toggle-btn:focus-visible {
+  outline: 2px solid #2f7bbf;
+  outline-offset: 2px;
+}
+
+/* Placement: immediately left of the topic gear, which sits at the right end of the topic toolbar. */
+.theme-toggle-btn + .gear-menu-container {
+  margin-left: 6px;
+}
+.collab-btn.theme-toggle-btn {
+  margin-left: auto;
+}

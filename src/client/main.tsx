@@ -21,6 +21,7 @@ import { useCollaborationUnloadGuard } from './hooks/useCollaborationPending';
 import { MantineProvider, createTheme } from '@mantine/core';
 import '@mantine/core/styles.css';
 import '@mantine/charts/styles.css';
+import './styles/theme.css';
 
 const theme = createTheme({
   primaryColor: 'teal',
