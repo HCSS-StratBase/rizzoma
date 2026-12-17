@@ -23,14 +23,19 @@ html[data-theme='dark'] video,
 html[data-theme='dark'] iframe,
 html[data-theme='dark'] embed,
 html[data-theme='dark'] object,
-html[data-theme='dark'] [data-theme-keep-colours] {
+html[data-theme='dark'] [data-theme-keep-colours],
+/* Surfaces that are already dark in light mode stay dark: the phone header bar and the install prompt. */
+html[data-theme='dark'] .mobile-header,
+html[data-theme='dark'] .pwa-prompt--install {
   filter: invert(1) hue-rotate(180deg);
 }
 
 /* An image inside an element that is already kept in its true colours must not be turned back again. */
 html[data-theme='dark'] [data-theme-keep-colours] img,
 html[data-theme='dark'] [data-theme-keep-colours] video,
-html[data-theme='dark'] [data-theme-keep-colours] iframe {
+html[data-theme='dark'] [data-theme-keep-colours] iframe,
+html[data-theme='dark'] .mobile-header img,
+html[data-theme='dark'] .pwa-prompt--install img {
   filter: none;
 }
 
