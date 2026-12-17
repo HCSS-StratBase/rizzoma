@@ -949,3 +949,8 @@ last_verified: 2026-11-06
 ## [2026-11-22] ingest | Live column complete: 391 of 391
 
 - **¶1** □ Live column on production (fd31e06b): all 391 rows WORKS (live cases read screenshot by screenshot, 126 parity composites read, server-internal rows by their API case, closed differences by SDS decision); A11 runs 20 repetitions in about 27 minutes on production, so its limit is longer when live (scripts/tester-scenarios/cases/A-nesting.mjs); derived module rows use live readings (scripts/tester-scenarios/ledger.mjs)
+
+## [2026-12-17] ingest | Dark theme and sun/moon toggle left of the topic gear
+
+- **¶1** □ PR #219 (squash fb5800dc) adds the dark theme and the toggle (src/client/components/ThemeToggle.tsx, src/client/styles/theme.css, public/theme-init.js, wired in src/client/components/RizzomaTopicDetail.tsx); PR #220 (squash 0ea152ce) keeps the phone header bar and install prompt dark and adds scripts/theme-capture.mjs. Details: [legacy-visual-parity §5](subsystems/legacy-visual-parity.md)
+- **¶2** □ Release suites on the isolated test server for 0ea152ce: test:collab, test:follow-green, test:toolbar-inline, test:next-speed, visual:sweep, visual:coverage, handbuild_acceptance (react), parity:comparisons and parity:gate all pass (receipt /var/lib/rizzoma-suites/receipts/0ea152cea9e2929f689cf1e3920f5f71569244ba.json); npm test 1,107 passed, 3 skipped; test:scenarios-coverage 221 of 221 rows covered
