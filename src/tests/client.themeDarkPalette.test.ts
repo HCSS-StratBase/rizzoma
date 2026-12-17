@@ -47,6 +47,15 @@ describe('house-navy dark theme', () => {
     expect(contrast(rgbOf(NAVY.text), rgbOf(NAVY.panel))).toBeGreaterThanOrEqual(7);
   });
 
+  it('coloured text stays readable on tinted notice fills (calendar notice bar, read-only notice)', () => {
+    const pairs: Array<[string, string]> = [['#fbf3d0', '#705a14'], ['#f5e7af', '#705a14'], ['#fff3cd', '#856404'], ['#e8f4fd', '#2a6fb0']];
+    for (const [bg, fg] of pairs) {
+      const b = parseColour(mapValue('background', bg) ?? bg).rgb;
+      const f = parseColour(mapValue('color', fg) ?? fg).rgb;
+      expect(contrast(f, b)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it('keeps url() contents and non-colour values untouched', () => {
     expect(mapValue('background', "#fff url('/s/img/x#fff.png') no-repeat")).toContain("url('/s/img/x#fff.png')");
     expect(mapValue('width', '10px')).toBeNull();

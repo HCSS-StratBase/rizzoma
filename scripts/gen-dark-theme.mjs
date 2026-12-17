@@ -109,7 +109,7 @@ function mapBackground(rgb) {
     return rgbOf(NAVY.deep);
   }
   if (isRizzomaBlue(rgb)) return rgbOf(NAVY.accent);
-  if (y >= 0.6) return mix(rgbOf(NAVY.panel), rgb, 0.22); // pastel fills: a tint of navy in the same hue
+  if (y >= 0.6) return mix(rgbOf(NAVY.panel), rgb, 0.1); // pastel fills (notices, chips): a faint tint of navy in the same hue
   return rgb; // saturated buttons, badges and markers keep their colour
 }
 function mapText(rgb) {
@@ -122,7 +122,8 @@ function mapText(rgb) {
   }
   // Very dark, moderately saturated text (#294158 editor body, #1d2b3c headings) is body text, not an accent.
   if (y < 0.08 && toHsl(rgb)[1] < 0.6) return rgbOf(NAVY.text);
-  return liftTo(rgb, 4.5);
+  // against the lightest tinted fill (raised navy), so coloured text also reads on notices and chips
+  return liftTo(rgb, 5, rgbOf(NAVY.raised)); // 5:1 leaves margin for the faint tints, which are a little lighter than raised
 }
 function mapBorder(rgb) {
   const y = luminance(rgb);
