@@ -151,6 +151,8 @@ const COLOUR_RE = /#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|\b(?:white|black)\b/g;
 // The sprite filter (invert, hue-rotate 180deg, brightness 1.15, applied in sRGB) also repaints the element's own
 // background and text. For those elements the generator writes the colour whose filtered image is the wanted one.
 export const SPRITE_FILTER = 'invert(1) hue-rotate(180deg) brightness(1.15)';
+export const WHITEN_FILTER = 'brightness(0) invert(0.93)';
+const WHITEN_RE = /tabs-sprite|mapmode|show-hide-tips/; // these elements paint no colour of their own
 const HUE180 = [[-0.574, 1.43, 0.144], [0.426, 0.43, 0.144], [0.426, 1.43, -0.856]];
 function inv3(m) {
   const [[a, b, c], [d, e, f], [g, h, i]] = m;
@@ -159,24 +161,29 @@ function inv3(m) {
   return [[A, -(b * i - c * h), b * f - c * e], [B, a * i - c * g, -(a * f - c * d)], [C, -(a * h - b * g), a * e - b * d]].map((r) => r.map((v) => v / det));
 }
 const HUE180_INV = inv3(HUE180);
-export function applySpriteFilter(rgb) {
+// Mid-grey glyphs (the show/hide replies arrows, the view-mode lines) need a stronger lift than 1.15 to reach 3:1.
+export const SPRITE_BRIGHTNESS = { sprite_show_hide: 2 };
+export const spriteK = (value) => { for (const [k, v] of Object.entries(SPRITE_BRIGHTNESS)) if (value.includes(k)) return v; return 1.15; };
+export const spriteFilter = (k) => (k === 1.15 ? SPRITE_FILTER : `invert(1) hue-rotate(180deg) brightness(${k})`);
+export function applySpriteFilter(rgb, k = 1.15) {
   const x = rgb.map((v) => 255 - v);
-  return HUE180.map((r) => Math.max(0, Math.min(255, (r[0] * x[0] + r[1] * x[1] + r[2] * x[2]) * 1.15)));
+  return HUE180.map((r) => Math.max(0, Math.min(255, (r[0] * x[0] + r[1] * x[1] + r[2] * x[2]) * k)));
 }
-export function spritePreimage(target) {
-  const t = target.map((v) => v / 1.15);
+export function spritePreimage(target, k = 1.15) {
+  const t = target.map((v) => v / k);
   const x = HUE180_INV.map((r) => r[0] * t[0] + r[1] * t[1] + r[2] * t[2]);
   return x.map((v) => Math.max(0, Math.min(255, 255 - v)));
 }
 
 export function mapValue(prop, value, underFilter = false) {
+  const k = typeof underFilter === 'number' ? underFilter : 1.15;
   const fn = ROLE(prop);
   if (!fn) return null;
   let changed = false;
   const out = value.replace(/url\([^)]*\)/g, (u) => `\u0000${Buffer.from(u).toString('base64')}\u0000`).replace(COLOUR_RE, (tok) => {
     const c = parseColour(tok);
     if (!c) return tok;
-    const m = underFilter ? spritePreimage(fn(c.rgb)) : fn(c.rgb);
+    const m = underFilter ? spritePreimage(fn(c.rgb), k) : fn(c.rgb);
     const h = hex(m);
     if (h === hex(c.rgb)) return tok;
     changed = true;
@@ -213,12 +220,16 @@ export function generate() {
   let rules = 0, decls = 0;
   // Pass 1: which elements carry a sprite icon (selector parts with pseudo-classes removed, so :hover counts).
   const isSpriteDecl = (d) => /^background(-image)?$/i.test(d.prop) && /url\(\s*['"]?\/s\/img\//.test(d.value)
-    && !/#|rgb|\bwhite\b|\bblack\b/.test(d.value.replace(/url\([^)]*\)/g, '')) && !/diag-tips-border|active_blip_control_icons|plus_minus/.test(d.value); // these are already light glyphs or decoration
+    && !/#|rgb|\bwhite\b|\bblack\b/.test(d.value.replace(/url\([^)]*\)/g, ''))
+    // already light glyphs or decoration; search_buttons is a whole light button picture, replaced in theme.css
+    && !/diag-tips-border|active_blip_control_icons|plus_minus|search_buttons|blip-menu-v/.test(d.value); // blip-menu-v: light checkbox with a dark tick, reads as is
   const baseOf = (s) => s.trim().replace(/::?[a-z-]+(\([^)]*\))?/gi, '').replace(/\s+/g, ' ').trim();
-  const spriteBases = new Set();
+  const spriteBases = new Map(); // element base selector -> brightness of its sprite filter
   for (const file of cssFiles(SRC)) {
     postcss.parse(fs.readFileSync(file, 'utf8')).walkRules((rule) => {
-      if (rule.some((d) => d.type === 'decl' && isSpriteDecl(d))) rule.selector.split(',').forEach((s) => spriteBases.add(baseOf(s)));
+      rule.each((d) => {
+        if (d.type === 'decl' && isSpriteDecl(d) && !WHITEN_RE.test(d.value)) rule.selector.split(',').forEach((s) => spriteBases.set(baseOf(s), spriteK(d.value)));
+      });
     });
   }
   for (const file of cssFiles(SRC)) {
@@ -237,13 +248,24 @@ export function generate() {
     root.walkRules((rule) => {
       for (let p = rule.parent; p; p = p.parent) if (p.type === 'atrule' && /keyframes$/i.test(p.name)) return;
       const out = [];
-      const underFilter = rule.selector.split(',').some((s) => spriteBases.has(baseOf(s)));
+      const hit = rule.selector.split(',').map((s) => spriteBases.get(baseOf(s))).find((v) => v !== undefined);
+      const underFilter = hit === undefined ? false : hit;
+      // Glyph-sized boxes (list bullets, status dots: both sides 12px or less) paint a foreground with background:
+      // they take text colours, so a #333 bullet becomes light instead of sinking into the navy.
+      const px = (p) => { let v = null; rule.each((d) => { if (d.type === 'decl' && d.prop === p) { const m = /^(\d+(?:\.\d+)?)px$/.exec(d.value.trim()); v = m ? +m[1] : null; } }); return v; };
+      const w = px('width'), h = px('height');
+      const glyph = w !== null && h !== null && w <= 12 && h <= 12;
       rule.each((d) => {
         if (d.type !== 'decl') return;
         // Legacy sprite icons are dark glyphs on transparent: turn them light with the hue kept (green stays green).
         // Not when the same declaration also paints a background colour (the icon sits on its own swatch).
-        if (isSpriteDecl(d)) out.push(postcss.decl({ prop: 'filter', value: SPRITE_FILTER }));
-        const v = mapValue(d.prop.toLowerCase(), d.value, underFilter);
+        // Sprites that mix light and dark glyphs (the left rail: light when idle, dark when active) are whitened
+        // instead: every glyph becomes #ededed, which reads on every navy step (these elements paint no colour).
+        if (isSpriteDecl(d)) out.push(postcss.decl({ prop: 'filter', value: WHITEN_RE.test(d.value) ? WHITEN_FILTER : spriteFilter(spriteK(d.value)) }));
+        const prop = d.prop.toLowerCase();
+        const v = glyph && /^background(-color)?$/.test(prop) && !/url\(/.test(d.value)
+          ? mapValue('color', d.value, underFilter)
+          : mapValue(prop, d.value, underFilter);
         if (v !== null) out.push(postcss.decl({ prop: d.prop, value: v, important: d.important }));
       });
       if (!out.length) return;

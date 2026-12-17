@@ -350,9 +350,6 @@ html[data-theme='dark'] .introduce-nav button,
 html[data-theme='dark'] .introduce-closer {
     border: 1px solid rgba(46, 82, 136, 0.7)
 }
-html[data-theme='dark'] .introduce-dot {
-    background: rgba(26, 55, 97, 0.45)
-}
 html[data-theme='dark'] .introduce-dot.active {
     background: #1a3761
 }
@@ -471,7 +468,7 @@ html[data-theme='dark'] .mention-text {
     color: #e8edf3
 }
 html[data-theme='dark'] .unread-indicator {
-    background: #2b5590
+    background: #8bc4ea
 }
 html[data-theme='dark'] .no-mentions {
     color: #a9bfd4
@@ -508,6 +505,9 @@ html[data-theme='dark'] .mindmap-node {
 }
 html[data-theme='dark'] .mindmap-node:hover {
     background: #112748
+}
+html[data-theme='dark'] .mindmap-unread-dot {
+    background: #94cd7b
 }
 html[data-theme='dark'] .mindmap-toggle-btn {
     background: #23467a
@@ -552,7 +552,7 @@ html[data-theme='dark'] .navigation-panel .tab:not(.active):hover {
     background: #18335d
 }
 html[data-theme='dark'] .navigation-panel .pict {
-    filter: invert(1) hue-rotate(180deg) brightness(1.15)
+    filter: brightness(0) invert(0.93)
 }
 html[data-theme='dark'] .unread-mentions-count,
 html[data-theme='dark'] .unread-tasks-count {
@@ -679,22 +679,22 @@ html[data-theme='dark'] .next-topic-blip:hover {
 }
 html[data-theme='dark'] .hide-replies,
 html[data-theme='dark'] .show-replies {
-    border: 1px solid #8aa7d3;
-    background-color: #cee1fe
+    border: 1px solid #bccde6;
+    background-color: #e3eefe
 }
 html[data-theme='dark'] .hide-replies {
-    filter: invert(1) hue-rotate(180deg) brightness(1.15)
+    filter: invert(1) hue-rotate(180deg) brightness(2)
 }
 html[data-theme='dark'] .show-replies {
-    filter: invert(1) hue-rotate(180deg) brightness(1.15)
+    filter: invert(1) hue-rotate(180deg) brightness(2)
 }
 html[data-theme='dark'] .hide-replies:hover,
 html[data-theme='dark'] .show-replies:hover {
-    background-color: #cee1fe
+    background-color: #e3eefe
 }
 html[data-theme='dark'] .hide-replies:active,
 html[data-theme='dark'] .show-replies:active {
-    background-color: #aac9f6
+    background-color: #cee0fa
 }
 html[data-theme='dark'] .text-view,
 html[data-theme='dark'] .mindmap-view {
@@ -702,7 +702,7 @@ html[data-theme='dark'] .mindmap-view {
 }
 html[data-theme='dark'] .text-view .view-icon,
 html[data-theme='dark'] .mindmap-view .view-icon {
-    filter: invert(1) hue-rotate(180deg) brightness(1.15)
+    filter: brightness(0) invert(0.93)
 }
 html[data-theme='dark'] .text-view.active,
 html[data-theme='dark'] .mindmap-view.active {
@@ -1283,9 +1283,6 @@ html[data-theme='dark'] .search-query {
     background: #1a3761;
     color: #e8edf3
 }
-html[data-theme='dark'] .search-icon {
-    filter: invert(1) hue-rotate(180deg) brightness(1.15)
-}
 html[data-theme='dark'] .topics-container {
     background: #112748
 }
@@ -1301,9 +1298,6 @@ html[data-theme='dark'] .search-result-item.active {
 }
 html[data-theme='dark'] .unread-blips-indicator {
     background: #1a3761
-}
-html[data-theme='dark'] .unread-blips-indicator > div {
-    background: #25485e
 }
 html[data-theme='dark'] .item-snippet {
     color: #a9bfd4
@@ -1712,7 +1706,7 @@ html[data-theme='dark'] .tips-toggle-text {
     color: #a9bfd4
 }
 html[data-theme='dark'] .tips-toggle-status {
-    filter: invert(1) hue-rotate(180deg) brightness(1.15)
+    filter: brightness(0) invert(0.93)
 }
 html[data-theme='dark'] .tips-delimiter {
     border-bottom: 1px solid #2e5288
@@ -1740,6 +1734,7 @@ html[data-theme='dark'] .user-avatar-initials {
     background: linear-gradient(135deg, #2b5590, #2f7ac1)
 }
 html[data-theme='dark'] .online-indicator {
+    background: #8acc8d;
     border: 2px solid #2e5288
 }
 
@@ -2022,10 +2017,7 @@ html[data-theme='dark'] .read-only-menu .edit-btn {
     color: #e8edf3
 }
 html[data-theme='dark'] .read-only-menu .is-folded-by-default {
-    color: #2e3237
-}
-html[data-theme='dark'] .read-only-menu .is-folded-by-default::before {
-    filter: invert(1) hue-rotate(180deg) brightness(1.15)
+    color: #e8edf3
 }
 html[data-theme='dark'] .edit-menu {
     background: #2b5590
@@ -2051,18 +2043,11 @@ html[data-theme='dark'] .edit-menu .menu-btn[disabled] {
 html[data-theme='dark'] .edit-menu .make-background-color .icon {
     background: #1a3761 url(/s/img/wave_buttons_text_background.png) -14px -7px no-repeat
 }
-html[data-theme='dark'] .edit-menu .is-folded-by-default {
-    color: #212121
-}
-html[data-theme='dark'] .edit-menu .is-folded-by-default::before {
-    filter: invert(1) hue-rotate(180deg) brightness(1.15)
-}
 html[data-theme='dark'] .other-blipmenu-container {
     background: #1a3761;
     border: 1px solid #4a6c9e
 }
 html[data-theme='dark'] .other-blipmenu-container .triangle > div::before {
-    background: #1a3761;
     border-top: 1px solid #4a6c9e;
     border-left: 1px solid #4a6c9e
 }
@@ -2225,6 +2210,9 @@ html[data-theme='dark'] .author-name {
 html[data-theme='dark'] .blip-time {
     color: #a9bfd4
 }
+html[data-theme='dark'] .blip-unread-marker {
+    background-color: #f8aaaa
+}
 html[data-theme='dark'] .blip-text {
     color: #e8edf3
 }
@@ -2233,7 +2221,7 @@ html[data-theme='dark'] .topic-content-view ul > li::before,
 html[data-theme='dark'] .topic-blip-content ul > li::before,
 html[data-theme='dark'] .tiptap.ProseMirror ul > li::before,
 html[data-theme='dark'] .blip-editor-container .ProseMirror ul > li::before {
-    background: #08162d
+    background: #e8edf3
 }
 html[data-theme='dark'] .blip-text li > ul > li::before,
 html[data-theme='dark'] .topic-content-view li > ul > li::before,
@@ -2247,7 +2235,7 @@ html[data-theme='dark'] .topic-content-view li > ul > li > ul > li::before,
 html[data-theme='dark'] .topic-blip-content li > ul > li > ul > li::before,
 html[data-theme='dark'] .tiptap.ProseMirror li > ul > li > ul > li::before,
 html[data-theme='dark'] .blip-editor-container .ProseMirror li > ul > li > ul > li::before {
-    background: #102648
+    background: #e8edf3
 }
 html[data-theme='dark'] .inline-comment-floating-form {
     background: #1a3761;
@@ -2520,7 +2508,7 @@ html[data-theme='dark'] .rizzoma-parity .inline-child-expanded .blip-author-date
 }
 html[data-theme='dark'] .topic-content-view ul > li.blip-tag-row > ul > li::before,
 html[data-theme='dark'] .blip-text ul > li.blip-tag-row > ul > li::before {
-    background: #08162d !important
+    background: #e8edf3 !important
 }
 html[data-theme='dark'] .gadget-poll-read {
     border: 1px solid #2e5288;
@@ -2647,7 +2635,7 @@ html[data-theme='dark'] .typing-indicator {
     color: #a9bfd4
 }
 html[data-theme='dark'] .typing-dots span {
-    background: #23467a
+    background: #a9bfd4
 }
 html[data-theme='dark'] .presence-list {
     background: #1a3761;
@@ -2751,6 +2739,9 @@ html[data-theme='dark'] .green-navigation-button:disabled {
 html[data-theme='dark'] .green-count {
     background: #1a3761;
     color: #8acc8d
+}
+html[data-theme='dark'] .editor-change-indicator {
+    background: #8acc8d
 }
 
 /* ---- src/client/components/editor/InlineComments.css ---- */
@@ -3219,4 +3210,4 @@ html[data-theme='dark'] .settings-save-btn:hover:not(:disabled) {
     background: #2b5590
 }
 
-/* 899 rules, 1227 declarations */
+/* 896 rules, 1224 declarations */
