@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { api, ensureCsrf } from './lib/api';
 import { toast } from './components/Toast';
 import './settings.css';
+import './styles/theme.css';
 
 interface NotificationPreferences {
   emailEnabled: boolean;
