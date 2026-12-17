@@ -75,9 +75,43 @@ html[data-theme='dark'] .edit-menu {
 }
 
 /* Legacy icons drawn as <img> (tips box, Next arrow): light glyphs, hue kept. Avatars and uploads are untouched. */
-html[data-theme='dark'] img[src^='/s/img/tips-'],
+/* The Next arrow is dark on the original lime; on the deeper dark-mode green it is drawn white like the label. */
 html[data-theme='dark'] img[src^='/s/img/next_unread'] {
+  filter: brightness(0) invert(1);
+}
+/* Shortcut icons in the tips box are light-grey glyphs: whiten them. */
+html[data-theme='dark'] img[src^='/s/img/tips-']:not(.rizzoma-logo) {
+  filter: brightness(0) invert(0.93);
+}
+/* The ~ is an 11x5 picture stretched into a smudge: show it at its own size, centred in its box. */
+html[data-theme='dark'] img[src$='/tips-tilda.png'] {
+  object-fit: none;
+}
+/* Wordmark: dark letters turn light, the teal mark keeps its hue. */
+html[data-theme='dark'] img.rizzoma-logo {
   filter: invert(1) hue-rotate(180deg) brightness(1.15);
+}
+
+/* Search button: the legacy picture is a light button with a grey glass, unreadable on navy; draw a light glass. */
+html[data-theme='dark'] .search-icon {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e8edf3' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='10' cy='10' r='6.5'/%3E%3Cpath d='M15 15l6 6'/%3E%3C/svg%3E") center / 18px 18px no-repeat;
+}
+html[data-theme='dark'] .search-icon:hover {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23dbad50' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='10' cy='10' r='6.5'/%3E%3Cpath d='M15 15l6 6'/%3E%3C/svg%3E");
+}
+
+/* Next button: the original lime (#95D529) under white text is 1.78:1. Dark mode keeps it green but deeper,
+   so white text reaches 5.1:1 (hover and pressed go darker still). */
+html[data-theme='dark'] .next-unread-blip {
+  background: #2e7d32;
+  border-color: #256628;
+  color: #fff;
+}
+html[data-theme='dark'] .next-unread-blip:hover:not(:disabled) {
+  background: #276a2a;
+}
+html[data-theme='dark'] .next-unread-blip:active:not(:disabled) {
+  background: #1f5622;
 }
 
 /* The toggle itself: gold sun on navy. */
