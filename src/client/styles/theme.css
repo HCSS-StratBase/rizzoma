@@ -1,42 +1,88 @@
 /*
- * Dark theme (SDS, 17 Dec 2026: "I DO want a moon and sun toggle on the production site").
+ * Dark theme: house navy (RUBASE_WEB_STANDARD H2; SDS, 17 Dec 2026: "house navy!!!!").
  *
- * The app carries several thousand hard-coded light colours across its stylesheets (the legacy
- * rizzoma.com look), so the dark theme is a colour inversion of the whole page with the hue turned
- * back, rather than a second hand-written palette. Inverting and then rotating the hue by 180 degrees
- * keeps every hue (the green unread markers and the green Next button stay green, blue stays blue)
- * and swaps light for dark. Photographs, avatars, uploaded pictures, video and embedded frames are
- * inverted a second time so they show in their true colours.
- *
- * A filter on the ROOT element does not change the containing block of fixed-position descendants
- * (CSS Filter Effects 1, section 5), so fixed toolbars, menus and modals keep their place.
+ * theme-dark.generated.css (written by scripts/gen-dark-theme.mjs) gives every colour declaration of the
+ * client stylesheets a twin scoped to html[data-theme='dark'], mapped onto the navy ramp:
+ *   page #0d1f3c, panels/blips/menus/modals #1a3761, toolbars #23467a, text #e8edf3,
+ *   secondary text #a9bfd4, disabled text and strong lines #82a0bc, accents gold #dbad50.
+ * Saturated colours (green unread markers, the Next button, task and mention chips) keep their hue; text and
+ * line colours are lifted only as far as WCAG needs (4.5:1 for text, 3:1 for lines against the panel).
+ * The rules below come after the generated file and set what a mapping cannot know: the page
+ * background, gold active and focus states, selection, caret and native controls.
+ * Every rule is scoped to html[data-theme='dark'], so light mode is unchanged.
  */
+@import './theme-dark.generated.css';
+
 html[data-theme='dark'] {
-  filter: invert(1) hue-rotate(180deg);
-  background: #fff; /* becomes the dark page background after the inversion */
-  color-scheme: light; /* native controls are inverted with everything else */
+  color-scheme: dark;
+  --rz-bg: #0d1f3c;
+  --rz-panel: #1a3761;
+  --rz-raised: #23467a;
+  --rz-text: #e8edf3;
+  --rz-muted: #a9bfd4;
+  --rz-lightblue: #82a0bc;
+  --rz-gold: #dbad50;
+  background: var(--rz-bg);
 }
 
-html[data-theme='dark'] img,
-html[data-theme='dark'] picture,
-html[data-theme='dark'] video,
-html[data-theme='dark'] iframe,
-html[data-theme='dark'] embed,
-html[data-theme='dark'] object,
-html[data-theme='dark'] [data-theme-keep-colours],
-/* Surfaces that are already dark in light mode stay dark: the phone header bar and the install prompt. */
-html[data-theme='dark'] .mobile-header,
-html[data-theme='dark'] .pwa-prompt--install {
-  filter: invert(1) hue-rotate(180deg);
+html[data-theme='dark'] body {
+  background: var(--rz-bg);
+  color: var(--rz-text);
 }
 
-/* An image inside an element that is already kept in its true colours must not be turned back again. */
-html[data-theme='dark'] [data-theme-keep-colours] img,
-html[data-theme='dark'] [data-theme-keep-colours] video,
-html[data-theme='dark'] [data-theme-keep-colours] iframe,
-html[data-theme='dark'] .mobile-header img,
-html[data-theme='dark'] .pwa-prompt--install img {
-  filter: none;
+html[data-theme='dark'] ::selection {
+  background: rgba(219, 173, 80, 0.4);
+  color: var(--rz-text);
+}
+
+html[data-theme='dark'] .ProseMirror,
+html[data-theme='dark'] input,
+html[data-theme='dark'] textarea {
+  caret-color: var(--rz-gold);
+}
+
+html[data-theme='dark'] input::placeholder,
+html[data-theme='dark'] textarea::placeholder {
+  color: var(--rz-lightblue);
+}
+
+html[data-theme='dark'] :focus-visible {
+  outline-color: var(--rz-gold);
+}
+
+/* Editor and blip text: full-strength text colour; list bullets visible. */
+html[data-theme='dark'] .ProseMirror,
+html[data-theme='dark'] .blip-text {
+  color: var(--rz-text);
+}
+html[data-theme='dark'] .ProseMirror li::marker,
+html[data-theme='dark'] .blip-text li::marker {
+  color: var(--rz-muted);
+}
+
+/* Active states are gold (house accent): the selected topic row, the active left-rail tab, the edit ribbon. */
+html[data-theme='dark'] .search-result-item.active {
+  background: var(--rz-raised) !important;
+  box-shadow: inset 4px 0 0 var(--rz-gold);
+}
+html[data-theme='dark'] .navigation-panel .tab.active {
+  background: var(--rz-panel);
+  box-shadow: inset 3px 0 0 var(--rz-gold);
+}
+html[data-theme='dark'] .edit-menu {
+  background: var(--rz-raised);
+  box-shadow: inset 0 -2px 0 var(--rz-gold);
+}
+
+/* Legacy icons drawn as <img> (tips box, Next arrow): light glyphs, hue kept. Avatars and uploads are untouched. */
+html[data-theme='dark'] img[src^='/s/img/tips-'],
+html[data-theme='dark'] img[src^='/s/img/next_unread'] {
+  filter: invert(1) hue-rotate(180deg) brightness(1.15);
+}
+
+/* The toggle itself: gold sun on navy. */
+html[data-theme='dark'] .collab-btn.theme-toggle-btn {
+  color: var(--rz-gold);
 }
 
 /* The sun/moon toggle: the round icon button of the house standard (RUBASE_WEB_STANDARD H6). */
