@@ -83,7 +83,7 @@ async function contrastReport(page, label) {
       'reply box placeholder': '.write-reply, .reply-placeholder, [placeholder]', 'link': '.blip-text a, a',
       'menu item': '.gear-menu-item, .gear-dropdown button, .dropdown-item', 'mention chip': '.mention',
       'tag chip': '.hashtag, .tag', 'search input': 'input[type=search], .search-input input, input',
-      'right panel label': '.right-tools-panel span, .rtp-label', 'date': '.blip-date, .blip-time, .topic-date',
+      'right panel label': '.right-tools-panel span, .rtp-label', 'date': '.blip-date, .blip-time, .topic-date', 'notice bar': '.notification-bar-text',
     };
     const out = [];
     for (const [name, sel] of Object.entries(probes)) {
