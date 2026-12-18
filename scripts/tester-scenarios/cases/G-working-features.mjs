@@ -229,7 +229,14 @@ export default [
       await a.reload();
       await a.page.locator('.mindmap-view').first().click(); await sleep(2500);
       ctx.ok(await a.page.locator('[data-testid="mindmap-view"]').isVisible().catch(() => false), 'the mind map view appears');
-      ctx.ok(/mm-parent/.test(await a.page.locator('[data-testid="mindmap-view"]').innerText().catch(() => '')), 'it shows the blips');
+      const mmText = async () => a.page.locator('[data-testid="mindmap-view"]').innerText().catch(() => '');
+      // rizzoma.com parity (18 Dec 2026): the map opens folded; a reply to the topic sits behind the root card's replies toggle.
+      ctx.ok(!/mm-parent/.test(await mmText()), 'the mind map starts folded (only the root card)');
+      await a.page.locator('[data-mm-toggle$=":replies"]').first().click(); await sleep(800);
+      ctx.ok(/mm-parent/.test(await mmText()), 'it shows the blips');
+      ctx.ok(!/mm-child/.test(await mmText()), 'opening a card does not open its children');
+      await a.page.locator('[data-blip-id] [data-mm-toggle]').first().click(); await sleep(800);
+      ctx.ok(/mm-child/.test(await mmText()), "the child opens from its own line's [+]");
       await a.page.locator('.text-view').first().click(); await sleep(2000);
       ctx.ok(await a.page.locator('.blip-collapsed-row, .nested-blip').first().isVisible().catch(() => false), 'text view is back');
     },
