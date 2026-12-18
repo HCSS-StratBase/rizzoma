@@ -490,24 +490,24 @@ html[data-theme='dark'] .mindmap-root-heading {
 html[data-theme='dark'] .mindmap-root-heading:hover {
     color: #a3bdf7
 }
-html[data-theme='dark'] .mindmap-root-stem {
-    background: #23467a
-}
-html[data-theme='dark'] .mindmap-children {
-    border-left: 1px solid #2e5288
-}
-html[data-theme='dark'] .mindmap-branch::before {
-    background: #112748
+html[data-theme='dark'] .mindmap-wedge {
+    fill: #82a0bc
 }
 html[data-theme='dark'] .mindmap-node {
     background: linear-gradient(180deg, #112748 0%, #112748 100%);
     border: 1px solid #4a6c9e
+}
+html[data-theme='dark'] .mindmap-node.root-node {
+    border-left: 3px solid #4a6c9e
 }
 html[data-theme='dark'] .mindmap-node:hover {
     background: #112748
 }
 html[data-theme='dark'] .mindmap-unread-dot {
     background: #94cd7b
+}
+html[data-theme='dark'] .mindmap-replies-label {
+    color: #e8edf3
 }
 html[data-theme='dark'] .mindmap-toggle-btn {
     background: #23467a

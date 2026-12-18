@@ -114,6 +114,15 @@ html[data-theme='dark'] .next-unread-blip:active:not(:disabled) {
   background: #1f5622;
 }
 
+/* Mind map: a line's [+] stays green while unread content sits beneath it (the generated navy rule for
+   .mindmap-toggle-btn would otherwise win on specificity and drop the green). Same deep green as Next. */
+html[data-theme='dark'] .mindmap-toggle-btn.has-unread {
+  background: #2e7d32;
+}
+html[data-theme='dark'] .mindmap-toggle-btn.has-unread:hover {
+  background: #276a2a;
+}
+
 /* The toggle itself: gold sun on navy. */
 html[data-theme='dark'] .collab-btn.theme-toggle-btn {
   color: var(--rz-gold);

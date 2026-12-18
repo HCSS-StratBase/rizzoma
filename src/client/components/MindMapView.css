@@ -18,64 +18,78 @@
   color: #2563eb;
 }
 
+/* The tree: a card, then (when a line is open) a column with the cards anchored on its open lines.
+   The card is centred on that column, as on rizzoma.com, and joined to each child by a tapered wedge. */
 .mindmap-tree {
-  display: inline-flex;
-  align-items: flex-start;
-  padding-left: 4px;
+  position: relative;
+  display: inline-block;
+  padding: 0 40px 24px 4px;
 }
 
-.mindmap-root-stem {
-  width: 2px;
-  height: 36px;
-  background: #94a3b8;
-  margin-top: 2px;
-  flex-shrink: 0;
+.mindmap-wedges {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.mindmap-wedge {
+  fill: #c3cad4;
+}
+
+.mindmap-branch {
+  display: flex;
+  align-items: center;
+  position: relative;
 }
 
 .mindmap-children {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding-left: 22px;
-  border-left: 1px solid #cbd5e1;
+  margin-left: 96px;
 }
 
-.mindmap-branch {
+.mindmap-line-group {
   display: flex;
-  align-items: flex-start;
-  gap: 0;
-  position: relative;
-}
-
-.mindmap-branch::before {
-  content: '';
-  position: absolute;
-  left: -22px;
-  top: 15px;
-  width: 22px;
-  height: 1px;
-  background: #cbd5e1;
-}
-
-.mindmap-node-row {
-  display: flex;
-  align-items: flex-start;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .mindmap-node {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
   background: linear-gradient(180deg, #e5e9ee 0%, #d4dae2 100%);
   border: 1px solid #c2cbd6;
   border-radius: 2px;
-  padding: 6px 10px;
-  min-width: 170px;
-  max-width: 260px;
+  padding: 4px 10px;
+  width: 230px;
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
+.mindmap-node.expanded {
+  width: auto;
+  min-width: 170px;
+  max-width: 320px;
+}
+
+.mindmap-node.root-node {
+  border-left: 3px solid #b8c2cc;
+}
+
 .mindmap-node-line {
-  line-height: 1.45;
+  position: relative;
+  line-height: 1.6;
   white-space: nowrap;
+}
+
+.mindmap-node-text {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -94,36 +108,53 @@
 }
 
 .mindmap-unread-dot {
-  display: inline-block;
+  position: absolute;
+  left: -7px;
+  top: 50%;
   width: 6px;
   height: 6px;
+  margin-top: -3px;
   border-radius: 50%;
   background: #6dbb4b;
-  margin-right: 5px;
-  vertical-align: middle;
 }
 
+.mindmap-replies-label {
+  font-style: italic;
+  color: #475569;
+}
+
+/* One [+]/(−) per line, just right of the card, level with its line. */
 .mindmap-toggle-btn {
+  position: absolute;
+  right: -33px;
+  top: 50%;
+  margin-top: -9px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 18px;
   height: 18px;
-  margin: 6px 6px 0 4px;
   background: #b8c2cc;
   border: none;
   border-radius: 50%;
   padding: 0;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   line-height: 1;
   cursor: pointer;
   color: #ffffff;
-  flex-shrink: 0;
 }
 
 .mindmap-toggle-btn:hover {
   background: #64748b;
+}
+
+.mindmap-toggle-btn.has-unread {
+  background: #6dbb4b;
+}
+
+.mindmap-toggle-btn.has-unread:hover {
+  background: #4f9a33;
 }
 
 .mindmap-node-body {
@@ -131,11 +162,6 @@
   line-height: 1.4;
   color: #1e293b;
   word-break: break-word;
-}
-
-.mindmap-node.short .mindmap-node-body {
-  max-height: 3.8em;
-  overflow: hidden;
 }
 
 .mindmap-empty {
