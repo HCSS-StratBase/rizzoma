@@ -73,6 +73,19 @@ html[data-theme='dark'] .edit-menu {
   background: var(--rz-raised);
   box-shadow: inset 0 -2px 0 var(--rz-gold);
 }
+/* Mind-map short / expanded switch: the generated rule gives both buttons the same raised fill (it outranks the
+   light .active rule), so the active mode gets the gold outline and gold label; the other one stays quiet. */
+html[data-theme='dark'] .mindmap-view-switch-buttons button:not(.active) {
+  background: var(--rz-raised);
+  color: var(--rz-muted);
+  box-shadow: none;
+}
+html[data-theme='dark'] .mindmap-view-switch-buttons button.active {
+  background: var(--rz-bg);
+  color: var(--rz-gold);
+  font-weight: bold;
+  box-shadow: inset 0 0 0 2px var(--rz-gold);
+}
 
 /* Legacy icons drawn as <img> (tips box, Next arrow): light glyphs, hue kept. Avatars and uploads are untouched. */
 /* The Next arrow is dark on the original lime; on the deeper dark-mode green it is drawn white like the label. */
