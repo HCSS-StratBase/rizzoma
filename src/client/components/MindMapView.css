@@ -169,3 +169,24 @@
   font-size: 13px;
   padding: 8px 16px;
 }
+
+/* Phone: narrower cards and a shorter gap, so a card and the start of its children fit on 390 px. */
+@media (max-width: 600px) {
+  .mindmap-container {
+    padding: 14px 10px;
+  }
+  .mindmap-node {
+    width: 170px;
+    padding: 4px 8px;
+  }
+  .mindmap-node.expanded {
+    min-width: 150px;
+    max-width: 230px;
+  }
+  .mindmap-children {
+    margin-left: 52px;
+  }
+  .mindmap-toggle-btn {
+    right: -29px;
+  }
+}
