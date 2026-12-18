@@ -963,3 +963,22 @@ last_verified: 2026-11-06
 - **¶2** □ Release suites on the isolated test server: all 9 pass for f744bae4 and again for 9c9070dd, each with parity:gate on an audit of the 23 comparison sheets, read and pixel-compared with the previous release (light mode unchanged; differences are run-specific test data and capture timing). npm test 1,115 passed, 3 skipped
 - **¶3** □ Deployed 17 Dec 2026 to lane green (`--allow-active-lane`), release 9c9070dd under /data/rizzoma/releases; /api/health ok; the live CSS carries the navy tokens. Live capture as the fractal1 test account (screenshots/2612171320-navy-live-9c9070dd): dark body text 10.1:1, toolbar 8.0:1, links 8.8:1, calendar notice 8.85:1 at 1366 and 390 px; no page errors
 - **¶4** ▷ Tester scenarios (families G, I, N, T, React path) on f744bae4: 31 pass, 4 fail (G04, G07, N07, N13), the same 4 as on the two previous releases. They were not rerun for 9c9070dd, which only changes dark-scoped colours (the scenarios run in light mode). Open: the white text on the green Next button measures 1.78:1 in both modes (original colours, unchanged)
+
+## [2026-12-18] ingest | Mind map behaves like rizzoma.com
+
+- **¶1** □ PR #226 (squash ee82171a) rewrites the mind map (`src/client/components/MindMapView.tsx`, `MindMapView.css`, one dark-only rule in `src/client/styles/theme.css`, regenerated dark CSS):
+  - it starts folded, with only the root card shown;
+  - each line with anchored blips gets its own [+], and the child card sits beside it with a tapered grey wedge;
+  - children follow the anchor order in the parent's lines;
+  - a [+] is green when unread content lies beneath it;
+  - short mode shortens long lines but never drops one.
+
+  Card click is unchanged (opens the blip in the text view), because the legacy click was not measured. Tests first: `src/tests/client.mindMapView.test.tsx`, 9 tests, 9 of 9 failed before the change and 9 of 9 pass after. Tester case G10 now asserts the folded start. Details: `wiki/subsystems/legacy-visual-parity.md` ¶12.
+- **¶2** □ Release suites on the isolated test server for ee82171a: all 9 pass, including parity:gate on a written audit of the 23 comparison sheets (screenshots/2612180237-suites-ee82171a). Two earlier runs failed the gate:
+  - the first had no audit;
+  - the second had an audit whose gap line was in bold, which the gate's pattern does not match. Write it as `screenshot gaps: 0`.
+- **¶3** □ Tester scenarios (families G, I, N, T, React path) on ee82171a: 31 pass and 4 fail (G04, G07, N07, N13), the same 4 as on the previous releases. G10 (mind map) passes.
+- **¶4** □ Deployed 18 Dec 2026 to lane green (`--allow-active-lane`); /api/health ok; the live bundle carries the new map. Manual-test receipt 20261218-024712-2632132 (pass): fractal1 on Fractal Showcase, light and dark at 1366, 1600 and 390 px.
+- **¶5** ▷ The AICA copy used for the side-by-side comparison lived only in the test database rizzoma_sweep and has been deleted. `import-rizzoma-backup.mjs --delete` removed 258 documents and 3 placeholder users but left 1,012 read markers and 1 Yjs snapshot keyed to the wave; those were removed separately.
+
+  With that copy present, the edit-ribbon sheet caught a "Loading selection annotations..." box (4.29 % pixel difference). After the deletion the difference was 0.27 %. Keep large imports out of the test database during release suites.
