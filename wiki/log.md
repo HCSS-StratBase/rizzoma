@@ -982,3 +982,9 @@ last_verified: 2026-11-06
 - **¶5** ▷ The AICA copy used for the side-by-side comparison lived only in the test database rizzoma_sweep and has been deleted. `import-rizzoma-backup.mjs --delete` removed 258 documents and 3 placeholder users but left 1,012 read markers and 1 Yjs snapshot keyed to the wave; those were removed separately.
 
   With that copy present, the edit-ribbon sheet caught a "Loading selection annotations..." box (4.29 % pixel difference). After the deletion the difference was 0.27 %. Keep large imports out of the test database during release suites.
+
+## [2026-12-18] ingest | Dark mind-map short / expanded switch shows the active mode in gold
+
+- **¶1** □ PR #228 (squash c5693b27): two dark-only rules in `src/client/styles/theme.css` give the active mode the gold outline and gold label; the cause and the design are in `wiki/subsystems/legacy-visual-parity.md` ¶13. Test first: `src/tests/client.mindMapModeSwitch.test.ts`, 2 of 4 failed before the change and 4 of 4 pass after. npm test: 183 files, 1,131 tests pass.
+- **¶2** □ All 9 release suites pass on c5693b27, including parity:gate (screenshots/2612180344-suites-c5693b27). The light comparison sheets are within 0.25 % of ee82171a, except invite (the member row had not loaded yet) and publics (the list differs by account).
+- **¶3** □ Deployed 18 Dec 2026 to lane green; the live CSS carries the rule. Manual-test receipt 20261218-035537-2776084 (pass): at 1366 the gold follows the active mode in dark and light is unchanged; at 390 the switch is not shown, and the map is readable in both themes.
